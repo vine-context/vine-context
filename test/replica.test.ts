@@ -573,7 +573,8 @@ describe("replicated graphs", () => {
     expect(alice.host.postQuantum()).toMatchObject({ members: 2, members_with_key: 1, without_key: ["bob"] });
     const bob = await member("bob", "pq-old", dirs.bob);
     await waitFor(() => alice.host.postQuantum().members_with_key === 2 && bob.host.postQuantum().members_with_key === 2);
-    expect(await texts(alice)).toContain("From before the keys");
+    await waitFor(has(alice, "From before the keys"));
+    await waitFor(has(bob, "From before the keys"));
 
     // From now on bob's Ed25519 signature alone isn't enough, whatever date the change gives.
     const forged = older(signChange({ id: uuidv7(t + 3), graph: id, kind: "claim", author: b.publicKey, seq: 1, lane: "forgedlane", at: new Date(t + 3).toISOString(), body: { node: `c_${uuidv7()}`, text: "Backdated as bob", source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, b));
@@ -586,5 +587,21 @@ describe("replicated graphs", () => {
     const before = (alice.host as any).log.size;
     await alice.restart();
     expect((alice.host as any).log.size).toBe(before);
+  });
+  it("starts again while the host it replaces is still applying changes: the new one waits for the store", async () => {
+    const alice = await member("alice", "busy-restart");
+    const me = loadIdentity(tempDir(), "carol");
+    const graph = readGroup(alice.dataDir, "busy-restart")!.id;
+    await alice.host.receive([]);
+    const add = (alice.host as any).signNow("add_member", { key: me.publicKey, name: "carol", role: "contributor", pq: me.pqPublicKey });
+    const t = Date.parse(add.at) + 1;
+    const claims = Array.from({ length: 40 }, (_, i) =>
+      signChange({ id: uuidv7(t + i), graph, kind: "claim", author: me.publicKey, seq: i + 1, at: new Date(t + i).toISOString(),
+        body: { node: `c_${uuidv7()}`, text: `Carol's claim ${i}`, source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, me));
+    // Not waited for: the host is stopped and started with these still going into the store.
+    const applying = alice.host.receive([add, ...claims]);
+    await alice.restart();
+    await applying.catch(() => undefined);
+    await waitFor(has(alice, "Carol's claim 39"));
   });
 });
