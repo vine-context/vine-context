@@ -1,4 +1,4 @@
-import type { Activity, NoContext } from "./logic";
+import type { Activity, NoContext } from "./logic.js";
 
 type Snap = NonNullable<Activity["snapshot"]>;
 /** One page of a snapshot, as `recent` and `open_view` give it with `snapshot_page`. */
@@ -34,7 +34,7 @@ export async function fetchActivity(
     const p = more?.snapshot;
     if (!p || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw new Error("A page of the context couldn't be read.");
     // It changed between pages: keep what is shown, and the next poll reads it afresh.
-    if (p.stamp !== first.stamp) return { activity: { ...r, snapshot: held?.context === r.context ? held.snapshot : first }, held };
+    if (p.stamp !== first.stamp) return { activity: { ...r, snapshot: held && held.context === r.context ? held.snapshot : first }, held };
     nodes.push(...p.nodes);
     edges.push(...p.edges);
   }
