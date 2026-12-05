@@ -162,6 +162,23 @@ const worthReading = (items: Item[], most: number) => items.filter((i) => i.rera
 export const NO_ANSWER = /\b(doesn['’]t|does not|don['’]t|do not|didn['’]t|did not|cannot|can['’]t|not) (have|say|answer|contain|mention|include|provide|specify|find)|\bno (specific |clear |direct )?(answer|information|mention)|\bnot (in|answered|mentioned|specified|stated)\b/i;
 
 const words = (s: string) => new Set(s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean));
+/** Words that say nothing about what a text is about. */
+const FILLER = new Set(
+  "the a an and or but of to in on at by for from with about into over as is are was were be been being has have had do does did will would can could should may might must not no yes it its this that these those there here we our us you your they their them he his she her i me my who what when where which why how all any some more most also just now then than so very up out has gone got get".split(" "),
+);
+/** What a text is about, roughly: its words that carry meaning, cut to a rough stem ("ends" and "end", "leases" and "lease" are one). */
+const subject = (s: string) =>
+  new Set(
+    [...words(s)]
+      .filter((w) => /\p{L}/u.test(w) && w.length > 2 && !FILLER.has(w))
+      .map((w) => w.replace(/(ing|ed|es|s)$/, (m, _e, i) => (i >= 3 ? "" : m)).slice(0, 6)),
+  );
+/** Two texts that share at least one word that carries meaning: they may be about the same thing. */
+export function sharesSubject(a: string, b: string): boolean {
+  const x = subject(a);
+  return [...subject(b)].some((w) => x.has(w));
+}
+
 /** Two texts that say the same thing in nearly the same words: four fifths of the words of each are in the other. */
 export function sameWords(a: string, b: string): boolean {
   const x = words(a);
@@ -293,15 +310,22 @@ async function nameIt(model: ChatProvider, steps: Turn["steps"], text: string, n
 /**
  * A new fact: is it the answer to, the newer version of, or evidence for, the closest thing already there?
  * One item, not a list: choosing among several is where a small model went wrong.
+ *
+ * Search always returns something: in a context of one claim, that claim is the closest to every new fact.
+ * So the page asks only about an item that bears on the fact (the reranker says so, or, with no reranker
+ * score, the two share a word that carries meaning), and lets a fact replace a claim only when they share
+ * one: replacing takes the old claim out of the current ones, and a small model says "replaces" too readily.
  */
 async function linkIt(model: ChatProvider, steps: Turn["steps"], text: string, notebook: Notebook): Promise<{ args: Row; related: Item[] }> {
   const related = worthReading(await notebook.search(text), 1);
   const args: Row = { text };
   const target = related[0];
-  if (target) {
+  const shared = target ? sharesSubject(text, target.text) : false;
+  if (target && (target.rerank !== undefined || shared)) {
     const l = JSON.parse(await ask(model, steps, "link", linkAsk(text, target))) as { how: string };
     // The page holds the line the model can't cross: only a question can be answered, only a claim replaced or supported.
-    if (l.how !== "none" && (l.how === "answers") === (target.kind === "question")) args[l.how] = [target.id];
+    const fits = l.how !== "none" && (l.how === "answers") === (target.kind === "question") && (l.how !== "replaces" || shared);
+    if (fits) args[l.how] = [target.id];
   }
   return { args, related };
 }

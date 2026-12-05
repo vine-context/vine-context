@@ -2,7 +2,7 @@
 //   npx vitest run --config apps/web/vitest.config.ts
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
-import { FIRST_PERSON, NO_ANSWER, sameWords, turn, type Item } from "./models/chat.js";
+import { FIRST_PERSON, NO_ANSWER, sameWords, sharesSubject, turn, type Item } from "./models/chat.js";
 import { freeReply, repeats, unlooped, type History } from "./models/harness.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
@@ -135,6 +135,42 @@ describe("a question the model wants to record", () => {
     expect(sameWords("Who pays for the venue?", "who pays for the venue")).toBe(true);
     expect(sameWords("Who pays for the venue?", "Who pays for the venue hire in March, and when?")).toBe(false);
     expect(sameWords("", "")).toBe(false);
+  });
+});
+
+describe("a new fact and the closest claim", () => {
+  const fact = (text: string) => ({ kind: "keep it as a fact", text });
+  const holds = (...items: Item[]) => ({ search: async () => items });
+  const rent: Item = { id: "c_1", kind: "claim", text: "The rent is 1,200 a month." };
+
+  it("is not linked, nor the model asked, when the only claim has nothing to do with it", async () => {
+    const model = scripted({ kind: fact("The demo video is due on Friday."), link: { how: "replaces" } });
+    const t = await turn(model, "The demo video is due on Friday.", holds(rent));
+    expect(t.tool).toBe("add_claim");
+    expect(t.args).toEqual({ text: "The demo video is due on Friday." });
+    expect(model.asked.map((a) => a.user.split(":")[0])).not.toContain("New fact");
+  });
+
+  it("replaces a claim about the same thing", async () => {
+    const model = scripted({ kind: fact("The rent has gone up to 1,350 a month."), link: { how: "replaces" } });
+    const t = await turn(model, "The rent has gone up to 1,350 a month.", holds(rent));
+    expect(t.args.replaces).toEqual(["c_1"]);
+  });
+
+  it("doesn't replace a claim it shares no word with, even when the reranker found it close", async () => {
+    const safe: Item = { id: "c_2", kind: "claim", text: "The flat is safe to live in.", rerank: 2 };
+    const replaces = scripted({ kind: fact("The landlord confirmed the boiler passed its inspection."), link: { how: "replaces" } });
+    expect((await turn(replaces, "The landlord confirmed the boiler passed its inspection.", holds(safe))).args.replaces).toBeUndefined();
+    const supports = scripted({ kind: fact("The landlord confirmed the boiler passed its inspection."), link: { how: "supports" } });
+    expect((await turn(supports, "The landlord confirmed the boiler passed its inspection.", holds(safe))).args.supports).toEqual(["c_2"]);
+  });
+
+  it("finds a shared subject through small changes of form, and not through filler words", () => {
+    expect(sharesSubject("The lease ends on 30 June.", "When does the lease end?")).toBe(true);
+    expect(sharesSubject("Ana holds the spare key.", "Who holds the spare key?")).toBe(true);
+    expect(sharesSubject("The move-in date has slipped to 12 July.", "The move-in date is 5 July.")).toBe(true);
+    expect(sharesSubject("The demo video is due on Friday.", "The rent is 1,200 a month.")).toBe(false);
+    expect(sharesSubject("We have it now.", "They have it there.")).toBe(false);
   });
 });
 
