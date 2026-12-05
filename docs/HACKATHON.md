@@ -26,36 +26,29 @@ Under the five headings the hackathon's [rules](https://relate.devpost.com/rules
 
 ### Relate and connected context
 
-The relationships do the answering. Each of these is a traversal, not a lookup, and because every node and relationship carries its time, each can be asked as of any past moment:
-
-| Question | Relationships |
-|---|---|
-| What does the team believe? | Claims that no current claim `REPLACES` |
-| Where does it disagree? | `CONTRADICTS` between two claims that are both current |
-| What is still open? | Questions with no current claim that `ANSWERS` them |
-| What does this decision rest on, and does that still stand? | `SUPPORTS` followed back any number of steps, each piece of evidence tested against `REPLACES`, `CONTRADICTS` and withdrawal |
+The relationships do the answering: what the team believes (`REPLACES`), where it disagrees (`CONTRADICTS`), what is still open (`ANSWERS`), and what a decision rests on (`SUPPORTS`, any number of steps back). Each is a traversal, and each can be asked as of any past moment ([the table in the README](../README.md#use-case)).
 
 The last one is the reason for a graph. In the example, the decision to make the team's own build the example story is still current, but of the six things it rests on, one has been replaced and one is contradicted by a claim nobody has settled. No single statement says so: only the paths do ([the query](RELATE.md#explore-the-example-store), or the `basis` tool).
 
-Search is hybrid, vector plus full text, on Relate's own indexes. [RELATE.md](RELATE.md) lists each feature used, with its Cypher. The store is a directory anyone can open with the `relate` CLI.
+Search is hybrid, vector plus full text, on Relate's own indexes. [RELATE.md](RELATE.md) lists each feature used, with its Cypher.
 
 ### Functionality and completeness
 
-It works end to end: create, invite, join, record, link, search, sync, undo, withdraw, roles and removal. `vine demo` runs the whole path between four members in one process, one of them offline for part of it. There are over 200 automated tests, run in CI on Linux, macOS and Windows (`npm run check`). In 100 runs of five members coming and going and writing while apart, all five copies ended identical every time; and of 18 questions about the example story, the most one member can answer from their own notes is 8, where the shared graph answers 18 ([what was measured](MEASURED.md)). What has not been tested is said plainly under [Limits](HOW-IT-WORKS.md#limits).
+It works end to end: create, invite, join, record, link, search, sync, undo, withdraw, roles and removal. `vine demo` runs it between four members in one process, one of them offline for part of it. Over 300 automated tests run in CI on Linux, macOS and Windows (`npm run check`). Two measurements back it up ([MEASURED.md](MEASURED.md)), and what has not been tested is under [Limits](HOW-IT-WORKS.md#limits).
 
 ### Usefulness
 
-The problem is the one most teams using AI agents have now: each person's sessions are a silo, and what one agent learns nobody else's sees. Findings get repeated, contradictions go unnoticed, and a week later nobody can say what the team believed when it made a call. A shared graph of claims and questions fixes that for any small group working on one problem, and each agent is told what a sync means for its person: your claim was replaced, your question was answered, a new conflict appeared. The [example](../README.md#use-case) is a worked case: four people building this entry, who change their minds about the design, disagree about why CI broke, and end with one disagreement nobody has settled.
+Each person's agent sessions are a silo: findings get repeated, contradictions go unnoticed, and nobody can say later what the team believed when it made a call ([use case](../README.md#use-case)). A shared graph fixes that for any small group working on one problem, and each agent is told what a sync means for its person.
 
-Nothing the team writes goes to a service that stores or searches it. Each member's copy is on their own machine, search runs there, and the relays that help machines find each other only carry sealed handshakes. [Who can read it](../README.md#who-can-read-it) says exactly what each party sees, and what Vine does not protect.
+By default nothing the team writes goes to a service that stores or searches it: each copy is on its member's machine, and search runs there. [Who can read it](../README.md#who-can-read-it) says what each party sees.
 
 ### Documentation and reproducibility
 
-One page per audience: the [README](../README.md) from one setup command to a group sharing a context, the [guide](GUIDE.md) for day-to-day use, [RELATE.md](RELATE.md) for the graph and its queries, and [HOW-IT-WORKS.md](HOW-IT-WORKS.md) for the design. Every query in the docs runs as written against the store in the repo.
+One page per audience: the [README](../README.md) to get started, the [guide](GUIDE.md) for day-to-day use, [RELATE.md](RELATE.md) for the graph and its queries, and [HOW-IT-WORKS.md](HOW-IT-WORKS.md) for the design. Every query in the docs runs as written against the store in the repo.
 
 ### Creativity
 
-An embedded database is one process on one machine. Vine Context keeps it that way and still gives a team one graph: every member has their own embedded Relate store, built from the same log of signed changes, so every copy is the same graph with no server between them. [How it works](HOW-IT-WORKS.md) explains the log, the mesh and the join codes, and [the replication design](REPLICATION.md) the decisions behind them.
+An embedded database is one process on one machine. Vine Context keeps it that way and still gives a team one graph: every member has their own embedded Relate store, built from the same log of signed changes, so every copy is the same graph with no server between them ([how it works](HOW-IT-WORKS.md), [the design](REPLICATION.md)).
 
 ## What agents get
 
