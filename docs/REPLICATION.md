@@ -55,6 +55,7 @@ claim as ended, keeping it in the history.
   at:      ISO time          when it was made (clocks assumed in sync)
   body:    the kind's fields (below)
   sig:     Ed25519 signature over everything above
+  pqsig?:  ML-DSA-87 signature over the same: required once the graph holds a key for the author (section 6)
 }
 ```
 
@@ -188,6 +189,7 @@ Membership is changes in the same log, signed by an admin:
 | `rename` | the member themselves | new name |
 | `describe` | admin | what the context is for (section 11) |
 | `rekey` | admin | the hash of a new group secret, and the keys of the members it is for (section 7) |
+| `pq_key` | the member | their ML-DSA-87 public key, signed with it, and the last change they had made in each lane: later ones need that key's signature. Not for a member whose key was set by `create` or `add_member` |
 
 - A change is valid if its author was a member with a suitable role **at the
   change's `at`**. So a reader's writes are refused by every machine, and a
@@ -277,7 +279,8 @@ Considered and not chosen:
   set up WebRTC with each other: full mesh, at most 19 links per machine.
 - Of two members, the one with the smaller key makes the offer. Each link
   starts with both sides proving the group secret (an HMAC over the other's
-  nonce) and their key (an Ed25519 signature). Only current members, by key
+  nonce) and their keys (an Ed25519 signature, and an ML-DSA-87 signature
+  with the key the graph holds for them, if it holds one). Only current members, by key
   from the membership log, are accepted. A member the other side hasn't heard
   of yet sends their `add_member` change with the proof.
 - **The proof is tied to the connection.** The signature covers the other

@@ -722,6 +722,7 @@ export class Session {
         changes: info.log?.changes ?? 0,
         held: info.log?.held ?? 0,
         open_invites: invites,
+        post_quantum: info.post_quantum ?? null,
         stored_at: join(this.dataDir, "graphs", name),
       };
     } finally {

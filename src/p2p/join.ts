@@ -129,6 +129,7 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
         }
         const kex = bind(m.kex, ex.reply);
         sealer = sessionKeys({ secrets: [ex.dh, ex.ss], psk: link.secret, transcript: bind("join", m.nonce, me, kex), me: "newcomer", them: "desk" });
+        const idText = `vine-id-v3:${m.nonce}:${me}:${fp.mine}:${fp.theirs}:${kex}`;
         ch.send({
           t: "auth",
           v: SYNC_PROTOCOL,
@@ -136,7 +137,10 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
           name: identity.name,
           key: identity.publicKey,
           // Signed with both ends' DTLS fingerprints and the key exchange, so the proof only counts on this connection.
-          sig: identity.sign(`vine-id-v3:${m.nonce}:${me}:${fp.mine}:${fp.theirs}:${kex}`),
+          // Twice: with the Ed25519 key that is this machine's id, and with its ML-DSA-87 key, which the graph will hold it to.
+          sig: identity.sign(idText),
+          pq: identity.pqPublicKey,
+          pqsig: identity.signPq(idText),
           about: o.about ?? {},
           kex: ex.reply,
         });

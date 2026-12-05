@@ -6,8 +6,11 @@
 // other. Of two members, the one with the smaller key makes the offer.
 //
 // A link's first frames, both ways:
-//   {t:"hi", v:3, key, nonce, kex}
-//   {t:"prove", sig, proof, c, joined?}
+//   {t:"hi", v:3, key, pq, nonce, kex}
+//   {t:"prove", sig, pqsig, proof, c, joined?}
+// pqsig is the same signature made with the member's ML-DSA-87 key (`pq`),
+// which must be the one the graph holds for them once it holds one: a forged
+// Ed25519 signature alone doesn't link.
 // sig is Ed25519 over the other's nonce, both ends' DTLS certificate
 // fingerprints and the key exchange below, so it only counts on this
 // connection: someone holding the group secret who sits between two members
@@ -35,7 +38,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "node-datachannel";
 import type { Change, Have } from "../core/changes.js";
-import { fingerprint, verifySignature, type Identity } from "../core/identity.js";
+import { fingerprint, isPqKey, verifyPqSignature, verifySignature, type Identity } from "../core/identity.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
@@ -65,6 +68,8 @@ export interface MeshOptions {
   ice: IceSource;
   /** Is this key a current member? */
   isMember(key: string): boolean;
+  /** The ML-DSA-87 keys the graph holds for a member: none if they haven't registered one yet. */
+  pqKeys(key: string): string[];
   /** This machine's add_member change, if it has one, to show members who haven't seen it yet. */
   myJoin(): Change | undefined;
   have(): Have;
@@ -127,6 +132,8 @@ interface PeerLink {
   kex: Kex;
   /** Theirs, from their hello. */
   theirOffer?: KexOffer;
+  /** The ML-DSA-87 key they offered in their hello. */
+  theirPq?: string;
   /** The secret this side encapsulated to their offer, and its ciphertext (sent in this side's proof). */
   mine?: { c: string; ss: Buffer };
   /** The link's keys, once their proof checked out: every later frame, both ways, is sealed with them. */
@@ -454,7 +461,7 @@ export class Mesh {
     l.ch = ch;
     ch.onClose(() => this.forget(l));
     ch.onMessage((m: any) => void this.onFrame(l, m));
-    const greet = () => this.send(l, { t: "hi", v: SYNC_PROTOCOL, key: this.myKey, nonce: l.nonce, kex: l.kex.offer });
+    const greet = () => this.send(l, { t: "hi", v: SYNC_PROTOCOL, key: this.myKey, pq: this.o.identity.pqPublicKey, nonce: l.nonce, kex: l.kex.offer });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }
@@ -491,6 +498,8 @@ export class Mesh {
         if (m.v !== SYNC_PROTOCOL) return this.otherProtocol(l, typeof m.v === "number" && m.v > SYNC_PROTOCOL);
         if (l.theirOffer) return this.close(l, "second hello");
         if (!isOffer(m.kex)) return this.close(l, "bad key exchange");
+        if (!isPqKey(m.pq)) return this.close(l, "no post-quantum key");
+        l.theirPq = m.pq;
         const fp = fingerprints(l.pc);
         if (!fp) return this.close(l, "no certificate fingerprints to sign");
         l.theirOffer = m.kex;
@@ -501,6 +510,7 @@ export class Mesh {
         return this.send(l, {
           t: "prove",
           sig: this.o.identity.sign(msg),
+          pqsig: this.o.identity.signPq(msg),
           proof: proof(l.room.link.secret, m.nonce, `${this.myKey}:${kex}`),
           c: l.mine.c,
           joined: this.o.myJoin() ?? null,
@@ -511,10 +521,12 @@ export class Mesh {
         if (l.state === "active" || l.sealer) return;
         const fp = fingerprints(l.pc);
         const kex = typeof m.c === "string" ? bind(l.theirOffer, l.kex.offer, m.c) : "";
+        const msg = fp ? `vine-mesh-v3:${this.o.graphId}:${l.nonce}:${l.key}:${fp.theirs}:${fp.mine}:${kex}` : "";
         const ok =
           fp !== undefined &&
           kex !== "" &&
-          verifySignature(l.key, `vine-mesh-v3:${this.o.graphId}:${l.nonce}:${l.key}:${fp.theirs}:${fp.mine}:${kex}`, m.sig) &&
+          verifySignature(l.key, msg, m.sig) &&
+          verifyPqSignature(l.theirPq, msg, m.pqsig) &&
           checkProof(l.room.link.secret, l.nonce, `${l.key}:${kex}`, m.proof);
         if (!ok) return this.close(l, "proof did not verify");
         try {
@@ -524,6 +536,9 @@ export class Mesh {
         }
         if (!this.o.isMember(l.key) && m.joined) await this.o.receive([m.joined], l.key);
         if (!this.o.isMember(l.key)) return this.close(l, "not a member");
+        // The key they signed with must be one the graph holds for them. A member who hasn't registered one yet sends it once linked.
+        const held = this.o.pqKeys(l.key);
+        if (held.length && !held.includes(l.theirPq!)) return this.close(l, "not their post-quantum key");
         if (this.links.get(l.id) !== l) return;
         l.state = "active";
         this.failures.delete(l.key);

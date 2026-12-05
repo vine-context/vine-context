@@ -38,6 +38,7 @@ function mesh(identity: Identity, members: Set<string>, signal: ReturnType<typeo
     signal,
     ice: [],
     isMember: (k) => members.has(k),
+    pqKeys: () => [],
     myJoin: () => undefined,
     have: () => ({}),
     missing: () => [],

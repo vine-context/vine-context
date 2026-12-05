@@ -133,6 +133,7 @@ describe("a mesh link", () => {
         signal,
         ice: [],
         isMember: (k) => members.has(k),
+        pqKeys: () => [],
         myJoin: () => undefined,
         have: () => ({}),
         missing: () => mine,

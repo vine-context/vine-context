@@ -4,11 +4,11 @@
 // sealing a signalling message), and WebCrypto is async, so these are the
 // @noble libraries: pure JS, synchronous, and the same bytes on the wire.
 // The bundler points "node:crypto" here; src/ is not changed.
-import { gcm } from "@noble/ciphers/aes";
-import { ed25519 } from "@noble/curves/ed25519";
-import { hkdf } from "@noble/hashes/hkdf";
-import { hmac } from "@noble/hashes/hmac";
-import { sha256 } from "@noble/hashes/sha2";
+import { gcm } from "@noble/ciphers/aes.js";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256, sha384 } from "@noble/hashes/sha2.js";
 import { Buffer } from "buffer";
 
 type Bytes = Uint8Array;
@@ -32,8 +32,8 @@ export function createHash(name: string) {
 }
 
 export function createHmac(name: string, key: string | Bytes) {
-  only(name, "sha256");
-  const h = hmac.create(sha256, bytes(key));
+  if (name !== "sha384") only(name, "sha256");
+  const h = hmac.create(name === "sha384" ? sha384 : sha256, bytes(key));
   const self = { update: (v: string | Bytes) => (h.update(bytes(v)), self), digest: (enc?: string) => out(h.digest(), enc) };
   return self;
 }
@@ -97,7 +97,7 @@ export function createPrivateKey(o: { key: Bytes; format: "der"; type: "pkcs8" }
 }
 export function generateKeyPairSync(name: string): { publicKey: Key; privateKey: Key } {
   only(name, "ed25519");
-  const seed = ed25519.utils.randomPrivateKey();
+  const seed = ed25519.utils.randomSecretKey();
   return { publicKey: key("public", ed25519.getPublicKey(seed)), privateKey: key("private", seed) };
 }
 export function sign(_: null, message: Bytes, k: Key): Buffer {
