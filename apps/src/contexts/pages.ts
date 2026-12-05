@@ -41,3 +41,26 @@ export async function fetchActivity(
   const snapshot = { nodes, edges, truncated: first.truncated };
   return { activity: { ...r, snapshot }, held: { context: r.context, stamp: first.stamp, snapshot } };
 }
+
+/** The explorer's snapshot as `open_view` gives it: one page, and how to ask for the others. */
+export type ExplorerPage = SnapshotPage & { at?: string; limit?: number };
+
+/**
+ * The explorer's whole snapshot from its first page: the later pages are asked
+ * for at the first page's moment, so they come from the same snapshot. Undefined
+ * when it changed between pages; the caller keeps what it shows and tries later.
+ * A page from an older server, with no `pages`, is the whole snapshot.
+ */
+export async function wholeExplorer<T extends ExplorerPage>(first: T, call: <R>(tool: string, args: Record<string, unknown>) => Promise<R>): Promise<T | undefined> {
+  if (first.pages === undefined || first.pages <= 1) return first;
+  const nodes = [...first.nodes];
+  const edges = [...first.edges];
+  for (let page = 1; page < first.pages; page++) {
+    const p = await call<ExplorerPage>("open_view", { view: "explorer", page, ...(first.at ? { at: first.at } : {}), ...(first.limit ? { limit: first.limit } : {}) });
+    if (!p || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw new Error("A page of the graph couldn't be read.");
+    if (p.stamp !== first.stamp) return undefined;
+    nodes.push(...p.nodes);
+    edges.push(...p.edges);
+  }
+  return { ...first, nodes, edges, page: 0, pages: 1 };
+}

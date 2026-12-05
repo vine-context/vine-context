@@ -1348,13 +1348,14 @@ export class Session {
           view: z.enum(OPEN_VIEWS).default("contexts"),
           at: z.string().meta({ format: "date-time" }).optional().describe("Explorer: ISO 8601, default now"),
           limit: z.number().int().min(1).max(1000).optional().describe("Explorer: most recent items (default 200)"),
+          page: z.number().int().min(0).optional().describe("Explorer: a later page of its picture, which the view asks for itself"),
           ...(this.o.browserView ? { browser: z.boolean().optional() } : {}),
           context: which,
         },
         annotations: ro,
         _meta: uiMeta("view", { beside: true }),
       },
-      run(async (a: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }) => {
+      run(async (a: { view?: OpenView; at?: string; limit?: number; page?: number; browser?: boolean; context?: string }) => {
         const out = await show(a);
         // An agent that can't show the view in the chat: the person gets it in a browser tab, without asking.
         if (a.browser !== undefined || out.isError || this.showsViews() || (!this.o.openUrl && !atAScreen())) return out;
@@ -1365,7 +1366,7 @@ export class Session {
     );
 
     /** What open_view answers: the view's data, or with `browser` the link to the browser page. */
-    const show = async ({ view = "contexts", at, limit, browser, context }: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }): Promise<Content> => {
+    const show = async ({ view = "contexts", at, limit, page, browser, context }: { view?: OpenView; at?: string; limit?: number; page?: number; browser?: boolean; context?: string }): Promise<Content> => {
         if (browser && this.o.browserView) {
           const url = viewUrl(await this.o.browserView(), view);
           const opened = (this.o.openUrl ?? openInBrowser)(url);
@@ -1389,6 +1390,9 @@ export class Session {
           }
           const c = await this.target(context);
           const snap = await this.request<Snapshot>("snapshot", { ...(at ? { at } : {}), limit: limit ?? 200 }, c.name);
+          // One page at a time: a host may refuse a large result, and the view asks for the later pages itself, at `at`.
+          const one = { view, ...snapshotPage(snap, page ?? 0), ...(limit ? { limit } : {}), where: this.where(c.name) } as unknown as Record<string, unknown>;
+          if (page) return both({ page, pages: one.pages }, one);
           const counts: Record<string, number> = {};
           for (const n of snap.nodes) counts[n.label] = (counts[n.label] ?? 0) + 1;
           return both(
@@ -1400,7 +1404,7 @@ export class Session {
               truncated: snap.truncated,
               note: "The explorer shows the picture to the person; this summary is all you get here.",
             },
-            { view, ...snap, where: this.where(c.name) } as unknown as Record<string, unknown>,
+            one,
           );
         }
         if (!this.contexts.size) {

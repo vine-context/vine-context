@@ -8,7 +8,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { afterAll, describe, expect, it } from "vitest";
-import { fetchActivity } from "../apps/src/contexts/pages.js";
+import { fetchActivity, wholeExplorer } from "../apps/src/contexts/pages.js";
 import { defaultName, loadIdentity, nameSource } from "../src/core/identity.js";
 import { LocalHost } from "../src/host/client.js";
 import { Host } from "../src/host/host.js";
@@ -159,6 +159,24 @@ describe("MCP App views", () => {
     const said = (r.content as { text: string }[]).map((x) => x.text).join("\n");
     expect(said).toContain("contexts panel");
     expect(said).not.toContain("Shown in the contexts panel");
+  });
+
+  it("opens the explorer on a large context one page at a time, all from one moment", async () => {
+    const alice = await agent("alice");
+    const long = (i: number) => `Claim ${i}: ` + "a finding worth keeping, written out at length. ".repeat(35);
+    for (let i = 0; i < 30; i++) await alice.call("add_claim", { text: long(i) });
+    const r = await alice.raw("open_view", { view: "explorer" });
+    const first = r.structuredContent;
+    expect(first).toMatchObject({ view: "explorer", page: 0 });
+    expect(first.pages).toBeGreaterThan(1);
+    expect(JSON.stringify(first).length).toBeLessThan(60_000);
+    // The agent still gets the whole picture's summary.
+    expect(JSON.parse(r.content[0].text).nodes).toEqual({ Claim: 30 });
+    // A write after the first page doesn't change the later pages: they're read at its moment.
+    await alice.call("add_claim", { text: "Written after the view opened" });
+    const all = await wholeExplorer(first, (tool, args) => alice.call(tool, args));
+    expect(all!.nodes).toHaveLength(30);
+    expect(all!.schema).toBeDefined();
   });
 
   it("opens a large context with the snapshot's first page, and the view fetches the rest", async () => {
