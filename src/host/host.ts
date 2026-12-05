@@ -25,7 +25,7 @@ import { dirname, join } from "node:path";
 import { updateCommand } from "../core/install-kind.js";
 import { compareChanges, DATA_KINDS, MEMBER_KINDS, RANK, ROLES, signChange, uuidv7, wellFormed, type Change, type Cutoff, type Role, type Unsigned } from "../core/changes.js";
 import { Graph, ToolError, type ApplyContext, type Caller } from "../core/graph.js";
-import { defaultName, fingerprint, loadIdentity, NAME_RE, type Identity } from "../core/identity.js";
+import { PQ_SIGNATURE, defaultName, fingerprint, loadIdentity, NAME_RE, type Identity } from "../core/identity.js";
 import { ChangeLog } from "../core/log.js";
 import { cleanDescription, Members, type Member } from "../core/members.js";
 import { autoShare } from "../core/paths.js";
@@ -90,6 +90,13 @@ const KEEP_EARLIER_MS = 30 * 24 * 3600_000;
 const commitOf = (secret: string): string => b64u(createHash("sha256").update(unb64u(secret)).digest());
 
 export class HostRunningError extends Error {}
+
+/**
+ * Hosts in this process that stopped with work still under way, by socket.
+ * The next host for the same graph uses the same store, so it waits for that
+ * work to end before opening it.
+ */
+const windingDown = new Map<string, Promise<void>>();
 
 /** True if a host answers on the socket. */
 export function hostAlive(path: string): Promise<boolean> {
@@ -210,6 +217,8 @@ export class Host {
   private refused = new Map<string, string>();
   private maxDataAt = 0;
   private busy: Promise<unknown> = Promise.resolve();
+  /** Work that follows a sync outside `busy` (the digest): reads of the store that may outlast a stop. */
+  private after: Promise<unknown> = Promise.resolve();
   /** Admissions wait their turn, so two machines can't both take one code. (Not `busy`: admitting makes a membership change, which queues there.) */
   private admitting: Promise<unknown> = Promise.resolve();
   /** Members known to hold the secret in use: once that is everyone, the earlier rooms are left. */
@@ -236,6 +245,7 @@ export class Host {
   static async start(o: HostOptions): Promise<Host> {
     const path = socketPath(o.dataDir, o.graph);
     if (await hostAlive(path)) throw new HostRunningError(`A host for graph '${o.graph}' is already running.`);
+    await windingDown.get(path);
     const graph = await Graph.open({ dataDir: o.dataDir, name: o.graph, log: o.log });
     const host = new Host(graph, o);
     await host.init();
@@ -284,6 +294,7 @@ export class Host {
       for (const c of this.log.all()) if (DATA_KINDS.has(c.kind)) this.maxDataAt = Math.max(this.maxDataAt, Date.parse(c.at));
     }
     await this.syncMyName();
+    await this.registerPq();
     this.scheduleRelease();
     this.checkSecret();
   }
@@ -292,7 +303,7 @@ export class Host {
   private async createGraph() {
     const { id, at: now } = this.stamp();
     this.group = { id, name: this.o.graph, secret: b64u(randomBytes(32)) };
-    this.log.add(signChange({ id, graph: id, kind: "create", author: this.me, seq: 1, at: now, body: { name: this.o.graph, creator_name: this.identity.name } }, this.identity));
+    this.log.add(signChange({ id, graph: id, kind: "create", author: this.me, seq: 1, at: now, body: { name: this.o.graph, creator_name: this.identity.name, pq: this.identity.pqPublicKey } }, this.identity));
     writeGroup(this.o.dataDir, this.o.graph, this.group);
     await this.graph.reset();
   }
@@ -316,6 +327,23 @@ export class Host {
     return { seq: this.log.nextSeq(this.me, lane), ...(lane ? { lane } : {}) };
   }
 
+  /**
+   * A member from before post-quantum keys registers this machine's: from then
+   * on only changes signed with it count as theirs, apart from those already made.
+   */
+  private async registerPq() {
+    const m = this.members.get(this.me);
+    if (!m || m.removed_at) return;
+    const mine = this.identity.pqPublicKey;
+    if (this.members.pqKeys(this.me).some((k) => k.key === mine)) return;
+    if (m.pq) return this.say("this machine's post-quantum key is not the one this graph holds for it, so its changes will be refused: ask an admin to remove you and send a new join code");
+    // Every change this machine has made, in each of its lanes: those came before the key.
+    const made = new Map<string, number>([["", 0]]);
+    for (const c of this.log.all()) if (c.author === this.me) made.set(c.lane ?? "", Math.max(made.get(c.lane ?? "") ?? 0, c.seq));
+    await this.member("pq_key", { pq: mine, cutoff: Object.fromEntries(made) });
+    this.say("registered this machine's post-quantum signature key");
+  }
+
   /** If this machine's name changed, tell the graph. */
   private async syncMyName() {
     const m = this.members.get(this.me);
@@ -337,7 +365,7 @@ export class Host {
   }
 
   /** Applies a data change if its author could make it then. */
-  private async applyData(c: Pick<Change, "id" | "kind" | "author" | "at" | "body"> & Partial<Pick<Change, "seq" | "lane">>, own = false) {
+  private async applyData(c: Pick<Change, "id" | "kind" | "author" | "at" | "body"> & Partial<Pick<Change, "seq" | "lane" | "sig">>, own = false) {
     const needs: Role = "contributor";
     const allowed = own || this.members.allows(c.author, c.at, needs);
     if (!allowed) {
@@ -349,11 +377,29 @@ export class Host {
       this.refused.set(c.id, "it is dated before its author was removed or demoted, by an admin who had not been sent it");
       return { status: "refused" as const, reason: "not allowed" };
     }
+    // Its author has a post-quantum key, and this isn't signed with it: an Ed25519 signature alone no longer speaks for them.
+    if (!own && c.seq !== undefined && c.sig !== undefined && !this.members.pqOk(c as Change)) {
+      this.refused.set(c.id, "it lacks its author's post-quantum signature");
+      return { status: "refused" as const, reason: "not allowed" };
+    }
     this.refused.delete(c.id);
     const r = await this.graph.apply(c, this.ctx());
     if (r.status === "refused") this.refused.set(c.id, r.reason);
     this.maxDataAt = Math.max(this.maxDataAt, Date.parse(c.at));
     return r;
+  }
+
+  /**
+   * Does a newly registered post-quantum key refuse anything already applied?
+   * Not when a member's own vine registers it: its cutoff covers all they had
+   * written. Only then is the store built again, since a read meanwhile would
+   * find it part built.
+   */
+  private pqUnsettles(changes: Change[], before: Members): boolean {
+    const authors = new Set(changes.filter((c) => c.kind === "pq_key").map((c) => c.author));
+    if (!authors.size) return false;
+    if (this.members.refused.length !== before.refused.length) return true;
+    return this.log.all().some((c) => authors.has(c.author) && DATA_KINDS.has(c.kind) && !this.refused.has(c.id) && !this.members.pqOk(c));
   }
 
   /** Builds the store again from the log: every change, in the order every machine uses. */
@@ -386,7 +432,8 @@ export class Host {
    */
   receive(changes: unknown[], from?: string): Promise<Change[]> {
     const done = this.receiveNow(changes, from);
-    void done.then((fresh) => this.afterSync(fresh)).catch((e) => this.say(`digest failed: ${(e as Error).message}`));
+    const after = done.then((fresh) => this.afterSync(fresh)).catch((e) => this.say(`digest failed: ${(e as Error).message}`));
+    this.after = Promise.allSettled([this.after, after]);
     return done;
   }
 
@@ -422,7 +469,7 @@ export class Host {
       if (membership.length) this.members = new Members(this.log.all());
       // A membership change older than data already applied (or one that may make a refused change valid) means building again.
       // So does any membership change while a removal or demotion carries a cutoff: the cutoff, or what makes it count, may refuse changes already applied, whatever its own time.
-      const inThePast = membership.length > 0 && (membership.some((c) => Date.parse(c.at) <= this.maxDataAt) || this.refused.size > 0 || this.members.hasCuts || before.hasCuts);
+      const inThePast = membership.length > 0 && (membership.some((c) => Date.parse(c.at) <= this.maxDataAt) || this.refused.size > 0 || this.members.hasCuts || before.hasCuts || this.pqUnsettles(membership, before));
       if (inThePast) {
         await this.rebuild();
       } else {
@@ -602,7 +649,7 @@ export class Host {
       }
       // While any removal or demotion carries a cutoff, a membership change made here can refuse data already applied, as one received can
       // (this machine's own cutoff may leave out a change held past a gap; a role it gives may make another admin's cutoff count).
-      if (made.some((c) => c.body.cutoff !== undefined) || this.members.hasCuts || before.hasCuts) await this.rebuild();
+      if (made.some((c) => c.kind !== "pq_key" && c.body.cutoff !== undefined) || this.members.hasCuts || before.hasCuts || this.pqUnsettles(made, before)) await this.rebuild();
       await this.graph.refreshNames(this.names());
       await this.graph.setApplied(this.digest.toString());
       this.mesh?.broadcast(made, notTo);
@@ -839,6 +886,9 @@ export class Host {
           role: inv.role ?? "contributor",
           invite: { id: inv.id, label: inv.label ?? null },
           about: n.about ?? {},
+          // Their post-quantum key, proven as they joined. Someone added again may have changes from before it.
+          pq: n.pq,
+          ...(existing ? { pq_cutoff: this.cutoffFor(n.key) } : {}),
         });
         this.say(`${n.name} (${fingerprint(n.key)}) joined with invite ${inv.id}${inv.label ? ` (${inv.label})` : ""}`);
       }
@@ -895,6 +945,7 @@ export class Host {
       signal,
       ice,
       isMember: (key) => this.members.isMember(key),
+      pqKeys: (key) => this.members.pqKeys(key).map((k) => k.key),
       myJoin: () => this.log.all().find((c) => c.kind === "add_member" && c.body.key === this.me),
       have: () => this.log.have(),
       missing: (theirs) => this.log.missing(theirs),
@@ -1070,6 +1121,7 @@ export class Host {
       you: { name: this.members.displayName(this.me), role: this.members.roleAt(this.me, new Date().toISOString()), fingerprint: fingerprint(this.me) },
       sharing: { sharing: Boolean(this.mesh), online: this.mesh?.online().filter((l) => l.state === "active").length ?? 0 },
       people: this.people(),
+      post_quantum: this.postQuantum(),
       log: { changes: this.log.size, held: this.log.heldChanges().length, refused: this.refused.size },
     };
   }
@@ -1142,12 +1194,27 @@ export class Host {
     };
   }
 
+  /** How far the context is protected against a quantum computer: its links, and whose changes can't be forged. */
+  postQuantum() {
+    const current = this.members.current();
+    const without = current.filter((m) => !this.members.hasPq(m.key)).map((m) => this.members.displayName(m.key));
+    return {
+      links: "X25519 + ML-KEM-1024 key exchange, AES-256-GCM",
+      signatures: `Ed25519 + ${PQ_SIGNATURE}`,
+      members_with_key: current.length - without.length,
+      members: current.length,
+      // Their changes are signed with Ed25519 alone until their vine is updated and has opened this context.
+      without_key: without,
+    };
+  }
+
   people() {
     return this.members.all().map((m) => ({
       name: this.members.displayName(m.key),
       fingerprint: fingerprint(m.key),
       role: m.removed_at ? null : m.role,
       you: m.key === this.me,
+      post_quantum_key: this.members.hasPq(m.key),
       creator: m.creator,
       joined_at: m.joined_at,
       removed_at: m.removed_at ?? null,
@@ -1198,6 +1265,7 @@ export class Host {
       // The STUN/TURN servers new links use (never a password). Absent when the host was given a fixed list.
       ...(this.o.ice ? {} : { ice: resolveIce(this.o.dataDir).summary }),
       people: this.people(),
+      post_quantum: this.postQuantum(),
       log: { changes: this.log.size, held: this.log.heldChanges().length, refused: this.refused.size },
     };
   }
@@ -1225,6 +1293,15 @@ export class Host {
     for (const c of this.clients) c.destroy();
     this.server?.close();
     if (process.platform !== "win32" && existsSync(this.socket)) unlinkSync(this.socket);
+    // Changes still being applied carry on to the end; a host started for this graph meanwhile waits for them.
+    const settled = (async () => {
+      for (let b: unknown, a: unknown; b !== this.busy || a !== this.after; ) {
+        [b, a] = [this.busy, this.after];
+        await Promise.allSettled([b, a]);
+      }
+    })();
+    windingDown.set(this.socket, settled);
+    void settled.then(() => windingDown.get(this.socket) === settled && windingDown.delete(this.socket));
     this.o.onStop?.();
   }
 }

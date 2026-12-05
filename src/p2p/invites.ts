@@ -5,22 +5,26 @@
 // One signalling room per live invite; the room an offer arrives on says
 // which invite (and so which secret) the newcomer must prove. A newcomer's
 // first frames, in order:
-//   desk → {t:"challenge", v:2, nonce, host}
-//   them → {t:"auth", v:2, proof, name, key, sig, about}   proof = HMAC(invite secret), sig = Ed25519 over the nonce and both DTLS fingerprints
-//   desk → {t:"welcome", ...} | {t:"denied", reason}
+//   desk → {t:"challenge", v:3, nonce, host, kex}
+//   them → {t:"auth", v:3, proof, name, key, sig, pq, pqsig, about, kex}   proof = HMAC(invite secret); sig (Ed25519) and pqsig (ML-DSA-87, with the key `pq`) are over the nonce, both DTLS fingerprints and the key exchange
+//   desk → {t:"sealed", ...welcome} | {t:"denied", reason}
 // The welcome carries the graph (id, name, group secret) and its whole change
 // log, so the newcomer has a full copy from the start and can join the mesh.
+// It is sealed with keys from a post-quantum key exchange (X25519 and
+// ML-KEM-1024: the challenge offers, the auth answers) and the code's secret,
+// so a recording of the join can't be opened later (src/p2p/pq.ts).
 // The newcomer answers {t:"thanks"} once it has it, and the connection closes.
 
 import { randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "node-datachannel";
-import { NAME_RE, verifySignature } from "../core/identity.js";
+import { NAME_RE, verifyPqSignature, verifySignature } from "../core/identity.js";
 import { cleanAbout } from "../core/members.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { inviteLink, isLive, type Invite, type InviteStore } from "../host/state.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
 import { b64u, checkProof, dtlsFingerprint } from "./link.js";
+import { Kex, bind, isReply, sessionKeys, type Sealer } from "./pq.js";
 import type { SignalFactory, Signaller } from "./signal.js";
 
 const MAX_AT_ONCE = 20;
@@ -28,6 +32,8 @@ const PROVE_WITHIN_MS = 15_000;
 
 export interface Newcomer {
   key: string;
+  /** Their ML-DSA-87 public key: they signed the handshake with it. */
+  pq: string;
   name: string;
   about?: Record<string, string>;
   invite: Invite;
@@ -60,6 +66,8 @@ interface Pending {
   ch?: FramedChannel;
   answer?: { sdp: string; sdpType: string };
   done: boolean;
+  /** The connection's keys, once the newcomer answered the key exchange. */
+  sealer?: Sealer;
 }
 
 export class InviteDesk {
@@ -156,40 +164,56 @@ export class InviteDesk {
   private onChannel(p: Pending, ch: FramedChannel): void {
     p.ch = ch;
     const nonce = b64u(randomBytes(16));
+    const kx = new Kex();
     ch.onClose(() => this.forget(p));
     ch.onMessage(async (m: any) => {
       if (p.done) {
-        if (m?.t === "thanks") this.drop(p, "", false); // they have the log: close
+        if (m?.t === "thanks" || m?.t === "sealed") this.drop(p, "", false); // they have the log: close
         return;
       }
       p.done = true;
       const inv = this.o.invites.get(p.invite);
       if (!inv || !isLive(inv)) return this.drop(p, "This join code no longer works. Ask for a new one.");
-      if (m?.t !== "auth" || !checkProof(inviteLink(inv).secret, nonce, p.from, m.proof)) return this.drop(p, "Wrong or missing join code secret.");
-      if (m.v !== SYNC_PROTOCOL)
-        return this.drop(
-          p,
-          typeof m.v === "number" && m.v > SYNC_PROTOCOL
-            ? "Your vine is newer than the one that made this code. Ask the person who invited you to update theirs and send a new code."
-            : "Your vine is older than the one that made this code. Update it, then use the code again.",
-        );
+      const secret = inviteLink(inv).secret;
+      const kex = m?.t === "auth" && isReply(m.kex) ? bind(kx.offer, m.kex) : "";
+      // An older vine's proof is made another way and fails here: it is told to update, as is a newer one.
+      if (m?.t !== "auth" || !checkProof(secret, nonce, `${p.from}:${kex}`, m.proof)) {
+        if (m?.t === "auth" && typeof m.v === "number" && m.v !== SYNC_PROTOCOL) return this.drop(p, this.otherVersion(m.v));
+        return this.drop(p, "Wrong or missing join code secret.");
+      }
+      if (m.v !== SYNC_PROTOCOL) return this.drop(p, this.otherVersion(m.v));
+      if (!kex) return this.drop(p, "The key exchange failed.");
       const fp = fingerprints(p.pc);
       // The newcomer signs its own fingerprint, then ours: the same two this side sees, the other way round.
-      if (!fp || typeof m.key !== "string" || !verifySignature(m.key, `vine-id-v2:${nonce}:${p.from}:${fp.theirs}:${fp.mine}`, m.sig)) return this.drop(p, "Identity signature did not verify.");
+      const idText = fp ? `vine-id-v3:${nonce}:${p.from}:${fp.theirs}:${fp.mine}:${kex}` : "";
+      if (!fp || typeof m.key !== "string" || !verifySignature(m.key, idText, m.sig)) return this.drop(p, "Identity signature did not verify.");
+      // The key the graph will hold their changes to: they must hold its secret half.
+      if (!verifyPqSignature(m.pq, idText, m.pqsig)) return this.drop(p, "Post-quantum identity signature did not verify.");
+      try {
+        p.sealer = sessionKeys({ secrets: [kx.dh(m.kex.x), kx.decapsulate(m.kex.c)], psk: secret, transcript: bind("join", nonce, p.from, kex), me: "desk", them: "newcomer" });
+      } catch {
+        return this.drop(p, "The key exchange failed.");
+      }
       if (typeof m.name !== "string" || !NAME_RE.test(m.name)) return this.drop(p, "Names are 1–40 letters, digits, spaces, dots, dashes or underscores.");
       let out: Admission;
       try {
-        out = await this.o.admit({ key: m.key, name: m.name, about: cleanAbout(m.about), invite: inv });
+        out = await this.o.admit({ key: m.key, pq: m.pq, name: m.name, about: cleanAbout(m.about), invite: inv });
       } catch (e) {
         out = { deny: (e as Error).message };
       }
       if ("deny" in out) return this.drop(p, out.deny);
-      this.send(p, { t: "welcome", host: this.o.hostName(), ...out.welcome });
+      this.send(p, p.sealer.seal({ t: "welcome", host: this.o.hostName(), ...out.welcome }));
       setTimeout(() => this.drop(p, "", false), 60_000).unref();
     });
-    const greet = () => this.send(p, { t: "challenge", v: SYNC_PROTOCOL, nonce, host: this.o.hostName() });
+    const greet = () => this.send(p, { t: "challenge", v: SYNC_PROTOCOL, nonce, host: this.o.hostName(), kex: kx.offer });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
+  }
+
+  private otherVersion(v: unknown): string {
+    return typeof v === "number" && v > SYNC_PROTOCOL
+      ? "Your vine is newer than the one that made this code. Ask the person who invited you to update theirs and send a new code."
+      : "Your vine is older than the one that made this code. Update it, then use the code again.";
   }
 
   private send(p: Pending, m: Record<string, unknown>) {

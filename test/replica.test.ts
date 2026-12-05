@@ -531,4 +531,77 @@ describe("replicated graphs", () => {
     await bob.restart();
     await waitFor(has(alice, "Held when bob stopped"));
   });
+  it("holds every member to a post-quantum signature: a change signed with Ed25519 alone is refused", async () => {
+    const alice = await member("alice", "pq-new");
+    const bob = await join(alice, "bob");
+    expect(alice.host.postQuantum()).toMatchObject({ members: 2, members_with_key: 2, without_key: [] });
+    // What someone who had forged bob's Ed25519 key could make: a well-signed claim, without his ML-DSA signature.
+    const me = loadIdentity(bob.dataDir, "bob");
+    const now = Date.now();
+    const { pqsig: _, ...forged } = signChange(
+      { id: uuidv7(now), graph: readGroup(alice.dataDir, "pq-new")!.id, kind: "claim", author: me.publicKey, seq: 1, lane: "forgedlane", at: new Date(now).toISOString(), body: { node: `c_${uuidv7()}`, text: "Forged as bob", source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } },
+      me,
+    );
+    await alice.host.receive([forged]);
+    expect([...(alice.host as any).refused.values()]).toEqual(["it lacks its author's post-quantum signature"]);
+    expect(await texts(alice)).not.toContain("Forged as bob");
+    // His own writes still count.
+    await bob.call("add_claim", { text: "Really bob" });
+    await waitFor(has(alice, "Really bob"));
+  });
+
+  it("registers a key for each member of a graph from before post-quantum keys, and holds them to it from then on", async () => {
+    // A graph as an older vine left it: Ed25519 signatures only, no keys named.
+    const dirs = { alice: tempDir(), bob: tempDir() };
+    const [a, b] = [loadIdentity(dirs.alice, "alice"), loadIdentity(dirs.bob, "bob")];
+    const t = Date.now() - 60_000;
+    const id = uuidv7(t);
+    const older = (c: Change): Change => {
+      const { pqsig: _, ...rest } = c;
+      return rest;
+    };
+    const log = [
+      older(signChange({ id, graph: id, kind: "create", author: a.publicKey, seq: 1, at: new Date(t).toISOString(), body: { name: "pq-old", creator_name: "alice" } }, a)),
+      older(signChange({ id: uuidv7(t + 1), graph: id, kind: "add_member", author: a.publicKey, seq: 2, at: new Date(t + 1).toISOString(), body: { key: b.publicKey, name: "bob", role: "contributor" } }, a)),
+      older(signChange({ id: uuidv7(t + 2), graph: id, kind: "claim", author: b.publicKey, seq: 1, at: new Date(t + 2).toISOString(), body: { node: `c_${uuidv7()}`, text: "From before the keys", source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, b)),
+    ];
+    const group = { id, name: "pq-old", secret: b64u(randomBytes(32)) };
+    for (const d of Object.values(dirs)) expect(placeReplica(d, "pq-old", group, log)).toBe(true);
+
+    const alice = await member("alice", "pq-old", dirs.alice);
+    // Alone, alice has registered hers; bob's vine hasn't opened the graph yet.
+    expect(alice.host.postQuantum()).toMatchObject({ members: 2, members_with_key: 1, without_key: ["bob"] });
+    const bob = await member("bob", "pq-old", dirs.bob);
+    await waitFor(() => alice.host.postQuantum().members_with_key === 2 && bob.host.postQuantum().members_with_key === 2);
+    await waitFor(has(alice, "From before the keys"));
+    await waitFor(has(bob, "From before the keys"));
+
+    // From now on bob's Ed25519 signature alone isn't enough, whatever date the change gives.
+    const forged = older(signChange({ id: uuidv7(t + 3), graph: id, kind: "claim", author: b.publicKey, seq: 1, lane: "forgedlane", at: new Date(t + 3).toISOString(), body: { node: `c_${uuidv7()}`, text: "Backdated as bob", source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, b));
+    await alice.host.receive([forged]);
+    expect([...(alice.host as any).refused.values()]).toEqual(["it lacks its author's post-quantum signature"]);
+    expect(await texts(alice)).not.toContain("Backdated as bob");
+    await bob.call("add_claim", { text: "Bob after the keys" });
+    await waitFor(has(alice, "Bob after the keys"));
+    // And a restart finds nothing more to register.
+    const before = (alice.host as any).log.size;
+    await alice.restart();
+    expect((alice.host as any).log.size).toBe(before);
+  });
+  it("starts again while the host it replaces is still applying changes: the new one waits for the store", async () => {
+    const alice = await member("alice", "busy-restart");
+    const me = loadIdentity(tempDir(), "carol");
+    const graph = readGroup(alice.dataDir, "busy-restart")!.id;
+    await alice.host.receive([]);
+    const add = (alice.host as any).signNow("add_member", { key: me.publicKey, name: "carol", role: "contributor", pq: me.pqPublicKey });
+    const t = Date.parse(add.at) + 1;
+    const claims = Array.from({ length: 40 }, (_, i) =>
+      signChange({ id: uuidv7(t + i), graph, kind: "claim", author: me.publicKey, seq: i + 1, at: new Date(t + i).toISOString(),
+        body: { node: `c_${uuidv7()}`, text: `Carol's claim ${i}`, source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, me));
+    // Not waited for: the host is stopped and started with these still going into the store.
+    const applying = alice.host.receive([add, ...claims]);
+    await alice.restart();
+    await applying.catch(() => undefined);
+    await waitFor(has(alice, "Carol's claim 39"));
+  });
 });

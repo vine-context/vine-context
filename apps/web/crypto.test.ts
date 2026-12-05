@@ -50,5 +50,9 @@ describe.each(both)("%s", (_, a: any, b: any) => {
     const proof = (m: any) => m.createHmac("sha256", Buffer.alloc(32, 9)).update("vine-join-v1:nonce:peer").digest();
     expect(Buffer.from(proof(a)).equals(Buffer.from(proof(b)))).toBe(true);
     expect(b.timingSafeEqual(proof(a), proof(b))).toBe(true);
+    // As src/p2p/link.ts proves a join code's secret.
+    const proof384 = (m: any) => m.createHmac("sha384", Buffer.alloc(32, 9)).update("vine-join-v2:nonce:peer").digest();
+    expect(Buffer.from(proof384(a)).equals(Buffer.from(proof384(b)))).toBe(true);
+    expect(proof384(b)).toHaveLength(48);
   });
 });

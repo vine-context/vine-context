@@ -232,6 +232,12 @@ export class Graph {
     }
     const { db, conn } = store;
     const embedder = opts.embedder ?? makeEmbedder(undefined, opts.log, { dataDir: opts.dataDir ?? defaultDataDir() });
+    // Whoever used this store before may have a query still in flight (a host that stopped mid-change), and the store refuses a
+    // query of this kind until it ends: wait for what is queued.
+    for (let q: Promise<unknown> | undefined; q !== store.queue; ) {
+      q = store.queue;
+      await q;
+    }
     const found = conn.query("MATCH (m:_VineMeta {key: 'meta'}) RETURN m {.*} AS m").rows[0]?.m as Meta | undefined;
     // A remote embedder learns its vector length here; if its service is away, the length this store recorded will do.
     await embedder.prepare?.(found ? { name: found.embedder, dim: Number(found.embedding_dim) } : undefined);

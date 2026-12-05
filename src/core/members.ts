@@ -36,11 +36,41 @@
 // closes it. A removal without a cutoff (from before cutoffs, or an older
 // vine) cuts nothing.
 //
+// Post-quantum signatures: a member's Ed25519 key is who they are, and an
+// ML-DSA-87 key signs beside it (src/core/identity.ts). Which ML-DSA key is a
+// member's is recorded here, in one of two ways:
+//   - set with them: a graph's `create` names its creator's key, and an
+//     `add_member` names the newcomer's (they proved it as they joined). A key
+//     set this way is the member's only one;
+//   - registered: a member from before these keys signs a `pq_key` change with
+//     both keys. It carries a cutoff, the last change they had made in each of
+//     their lanes.
+// From then on a change of theirs counts only with that key's signature,
+// unless it is at or below the cutoff. What decides is the change's number,
+// not its date, so a forged change can't be dated back to before the key.
+//
+// A registration is trusted on the strength of Ed25519 at the time it is
+// made, so it can't be told from a forged one later. So every registration
+// with a valid signature of its own counts, whenever it is dated, and a change
+// must satisfy all of its author's: someone who can forge a member's Ed25519
+// signature can register a second key for them, which stops that member's new
+// changes counting until an admin removes and adds them again, but can't sign
+// as them.
+//
 // The context's description (what it is for, so agents can tell where a claim
 // belongs) is set by an admin with `describe`; the latest one counts.
 
-import { compareChanges, cutoffOf, MEMBER_KINDS, needs, RANK, ROLES, type Change, type Cutoff, type Role } from "./changes.js";
-import { fingerprint, NAME_RE } from "./identity.js";
+import { compareChanges, cutoffOf, MEMBER_KINDS, needs, pqSigned, RANK, ROLES, type Change, type Cutoff, type Role } from "./changes.js";
+import { fingerprint, isPqKey, NAME_RE } from "./identity.js";
+
+/** An ML-DSA-87 key of a member's, and the changes of theirs that came before it. */
+export interface PqKey {
+  key: string;
+  /** The last change in each of the member's lanes that needn't carry this key's signature. */
+  cutoff: Cutoff;
+}
+
+const NO_PQ = "it lacks its author's post-quantum signature";
 
 export interface Member {
   key: string;
@@ -55,6 +85,8 @@ export interface Member {
   removed_at?: string;
   /** When they took their current name: the earlier of two equal names keeps it. */
   named_at: string;
+  /** Their ML-DSA-87 key, if it was set as they were added (or as they made the graph). */
+  pq?: PqKey;
 }
 
 interface Span {
@@ -104,6 +136,8 @@ export class Members {
   private cutsOn = new Map<string, Cut[]>();
   /** Membership changes that were refused, with why: shown in status, never applied. */
   readonly refused: { id: string; reason: string }[] = [];
+  /** The ML-DSA-87 keys members registered for themselves (`pq_key`), by member. */
+  private registered = new Map<string, PqKey[]>();
 
   constructor(changes: Iterable<Change>) {
     const list = [...changes].filter((c) => MEMBER_KINDS.has(c.kind));
@@ -113,6 +147,16 @@ export class Members {
     this.graphId = create.graph;
     this.graphName = String(create.body.name ?? "graph");
     this.createdAt = create.at;
+
+    // Registered keys first, whatever their dates: they decide which other changes count.
+    for (const c of list) {
+      if (c.kind !== "pq_key") continue;
+      const cutoff = cutoffOf(c.body);
+      if (!cutoff || !isPqKey(c.body.pq) || !pqSigned(c, c.body.pq)) continue;
+      const keys = this.registered.get(c.author) ?? [];
+      if (!keys.some((k) => k.key === c.body.pq)) keys.push({ key: c.body.pq, cutoff });
+      this.registered.set(c.author, keys);
+    }
 
     // The membership changes the creator's cutoffs refuse: see "Backdating" at the top of this file.
     const cut = new Set<string>();
@@ -167,16 +211,32 @@ export class Members {
     return (this.cutsOn.get(c.author) ?? []).some((k) => cuts(k, c, need));
   }
 
+  /** The ML-DSA-87 keys a change by this member must be signed with: the one set with them, else those they registered. */
+  pqKeys(key: string): PqKey[] {
+    const set = this.members.get(key)?.pq;
+    return set ? [set] : (this.registered.get(key) ?? []);
+  }
+
+  /** Does the change carry every post-quantum signature its author's keys ask of it? True for an author with no such key. */
+  pqOk(c: Change): boolean {
+    const lane = c.lane ?? "";
+    return this.pqKeys(c.author).every((k) => c.seq <= (Object.hasOwn(k.cutoff, lane) ? k.cutoff[lane]! : 0) || pqSigned(c, k.key));
+  }
+
   private fold(c: Change, create: Change): string | undefined {
     const t = Date.parse(c.at);
     const by = this.members.get(c.author);
     const isAdmin = by && !by.removed_at && by.role === "admin";
     const b = c.body;
+    // A registration is checked on its own (above); everything else needs its author's post-quantum signature.
+    if (c.kind !== "pq_key" && c !== create && !this.pqOk(c)) return NO_PQ;
     switch (c.kind) {
       case "create": {
         if (c !== create) return "a graph is created once";
         const name = cleanName(b.creator_name) ?? "creator";
-        this.put({ key: c.author, name, role: "admin", joined_at: c.at, added_by: c.author, creator: true, named_at: c.at });
+        // A creator's key counts only if the create change itself is signed with it.
+        const pq = isPqKey(b.pq) && pqSigned(c, b.pq) ? { key: b.pq, cutoff: {} } : undefined;
+        this.put({ key: c.author, name, role: "admin", joined_at: c.at, added_by: c.author, creator: true, named_at: c.at, ...(pq ? { pq } : {}) });
         this.span(c.author, t, "admin");
         const d = cleanDescription(b.description);
         if (d) {
@@ -193,6 +253,9 @@ export class Members {
         if (!key || !name || !role) return "bad add_member";
         const existing = this.members.get(key);
         if (existing && !existing.removed_at) return "already a member";
+        // The newcomer's key, and (for someone added again) the changes of theirs from before it.
+        const pqCutoff = b.pq === undefined ? undefined : cutoffOf({ cutoff: b.pq_cutoff ?? {} });
+        if (b.pq !== undefined && (!isPqKey(b.pq) || !pqCutoff)) return "bad add_member";
         this.put({
           key,
           name,
@@ -203,6 +266,7 @@ export class Members {
           about: cleanAbout(b.about),
           creator: false,
           named_at: c.at,
+          ...(pqCutoff ? { pq: { key: b.pq, cutoff: pqCutoff } } : {}),
         });
         this.span(key, t, role);
         return;
@@ -246,6 +310,12 @@ export class Members {
         this.commits.add(b.commit);
         return;
       }
+      case "pq_key": {
+        if (!by) return "not a member";
+        if (by.pq) return "this member's post-quantum key was set when they were added";
+        if (!this.registered.get(c.author)?.some((k) => k.key === b.pq)) return "bad pq_key";
+        return;
+      }
       case "rename": {
         if (!by || by.removed_at) return "not a member";
         const name = cleanName(b.name);
@@ -284,6 +354,11 @@ export class Members {
 
   get(key: string): Member | undefined {
     return this.members.get(key);
+  }
+
+  /** Has this member a post-quantum signature key, so that nobody can sign as them with a forged Ed25519 signature? */
+  hasPq(key: string): boolean {
+    return this.pqKeys(key).length > 0;
   }
 
   /** Current members (not removed). */

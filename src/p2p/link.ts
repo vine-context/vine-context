@@ -6,7 +6,7 @@
 // signalling topic and tells the host which invite is being used. The secret
 // (32 random bytes) never leaves the two machines: signalling is encrypted with
 // a key derived from it, and a peer proves it holds it with an HMAC over the
-// host's challenge before any other message is accepted. The "1" is the format
+// host's challenge (HMAC-SHA-384) before any other message is accepted. The "1" is the format
 // version; "vine2_" is kept for a later format (short code words).
 
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
@@ -80,7 +80,7 @@ export function dtlsFingerprint(sdp: string | undefined | null): string | undefi
 }
 
 export function proof(secret: Buffer, nonce: string, peer: string): string {
-  return b64u(createHmac("sha256", secret).update(`vine-join-v1:${nonce}:${peer}`).digest());
+  return b64u(createHmac("sha384", secret).update(`vine-join-v2:${nonce}:${peer}`).digest());
 }
 
 export function checkProof(secret: Buffer, nonce: string, peer: string, given: unknown): boolean {

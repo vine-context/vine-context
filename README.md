@@ -313,8 +313,9 @@ Most shared memory for agents keeps a team's notes on somebody's server, which h
 | Who | What they can read |
 |---|---|
 | Members of the context | Everything. Each holds a full copy on their own disk, where it is not encrypted |
+| Someone who could forge a member's Ed25519 signature with a quantum computer | Nothing more, and they can't write as that member: every change is also signed with ML-DSA-87, and the graph holds each member to their key ([what this covers](docs/HOW-IT-WORKS.md#post-quantum-signatures)) |
 | The Nostr relays that help machines find each other | Nothing: they carry sealed handshakes (AES-256-GCM, with a key made from the group's secret). They can see when one was sent |
-| A TURN server, when two machines can't link directly | Nothing: it passes on traffic that WebRTC has already encrypted (DTLS) |
+| A TURN server, when two machines can't link directly | Nothing: it passes on traffic that WebRTC has already encrypted (DTLS), and inside that, vine seals every frame again with keys from a post-quantum key exchange (X25519 + ML-KEM-1024, AES-256-GCM), so a recording stays unreadable even to a future quantum computer |
 | npm's registry, or GitHub if you used the installer | Nothing of yours. Once a day vine asks it for vine-context's latest version number, to say when an update is out. `VINE_NO_UPDATE_CHECK=1` turns that off |
 | A search service | There isn't one. Search runs on your machine, and the vectors it uses are worked out there and never sent |
 | Your AI provider | Whatever your agent reads from the graph, as with anything else in a chat |

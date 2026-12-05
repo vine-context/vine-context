@@ -1,8 +1,13 @@
-// This install's identity: a display name and an Ed25519 key pair. Peers send
-// their public key and sign the host's challenge with it, so a host that
-// approved a key recognises it again in later sessions.
+// This install's identity: a display name and two key pairs. The Ed25519 key
+// is who the install is: its public half is the member's id in every graph.
+// The ML-DSA-87 key (FIPS 204) is a post-quantum signature key that signs
+// beside it, so a signature holds unless both are broken: a quantum computer
+// that can forge Ed25519 still can't sign as this install. Peers send their
+// public keys and sign the host's challenge with both, so a host that approved
+// a key recognises it again in later sessions.
 
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
+import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { platform, userInfo } from "node:os";
@@ -13,8 +18,23 @@ export interface Identity {
   name: string;
   /** Raw 32-byte Ed25519 public key, base64url. */
   publicKey: string;
+  /** Raw ML-DSA-87 public key, base64url. */
+  pqPublicKey: string;
   sign(message: string): string;
+  /** The ML-DSA-87 signature of a message, base64url. */
+  signPq(message: string): string;
 }
+
+/** The post-quantum signature scheme's name, as status shows it. */
+export const PQ_SIGNATURE = "ML-DSA-87";
+const PQ_KEY_BYTES = 2592;
+const PQ_SIG_BYTES = 4627;
+/** How long an ML-DSA-87 public key and signature are in base64url. */
+export const PQ_KEY_LEN = Math.ceil((PQ_KEY_BYTES * 4) / 3);
+export const PQ_SIG_LEN = Math.ceil((PQ_SIG_BYTES * 4) / 3);
+
+/** Is this the shape of an ML-DSA-87 public key? */
+export const isPqKey = (k: unknown): k is string => typeof k === "string" && k.length === PQ_KEY_LEN && /^[A-Za-z0-9_-]+$/.test(k);
 
 /** What a display name may be: 1–40 letters, digits, spaces, dots, dashes or underscores. */
 export const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
@@ -161,26 +181,82 @@ export function verifySignature(publicKey: string, message: string, signature: u
   }
 }
 
-/** This install's key pair from <dataDir>/identity.json, created on first use. */
-function storedKeys(dataDir: string): { publicKey: string; privateKey: string } {
-  const file = identityFile(dataDir);
-  if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(SPKI_PREFIX.length);
-  const stored = { publicKey: b64u(raw), privateKey: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64") };
+// Checking an ML-DSA signature takes a few milliseconds, and the same change is
+// checked again whenever membership is worked out anew: remember the answers.
+const pqChecked = new Map<string, boolean>();
+
+/** Does this ML-DSA-87 signature of the message verify with the key? */
+export function verifyPqSignature(pqPublicKey: unknown, message: string, signature: unknown): boolean {
+  if (!isPqKey(pqPublicKey) || typeof signature !== "string" || signature.length !== PQ_SIG_LEN) return false;
+  const id = createHash("sha256").update(pqPublicKey).update("\0").update(signature).update("\0").update(message).digest("base64");
+  const known = pqChecked.get(id);
+  if (known !== undefined) return known;
+  let ok = false;
+  try {
+    ok = ml_dsa87.verify(new Uint8Array(unb64u(signature)), new TextEncoder().encode(message), new Uint8Array(unb64u(pqPublicKey)));
+  } catch {
+    ok = false;
+  }
+  if (pqChecked.size >= 100_000) pqChecked.clear();
+  pqChecked.set(id, ok);
+  return ok;
+}
+
+interface Stored {
+  publicKey: string;
+  privateKey: string;
+  /** The 32-byte seed the ML-DSA-87 key pair is made from, base64. */
+  pqSeed: string;
+}
+
+function save(file: string, stored: object) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify(stored, null, 1) + "\n", { mode: 0o600 });
   chmodSync(file, 0o600);
+}
+
+/** This install's keys from <dataDir>/identity.json, created on first use. An identity from before ML-DSA keys is given one. */
+function storedKeys(dataDir: string): Stored {
+  const file = identityFile(dataDir);
+  if (existsSync(file)) {
+    const stored = JSON.parse(readFileSync(file, "utf8"));
+    if (typeof stored.pqSeed === "string") return stored;
+    const withSeed = { ...stored, pqSeed: randomBytes(32).toString("base64") };
+    save(file, withSeed);
+    return withSeed;
+  }
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(SPKI_PREFIX.length);
+  const stored = { publicKey: b64u(raw), privateKey: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"), pqSeed: randomBytes(32).toString("base64") };
+  save(file, stored);
   return stored;
+}
+
+// Making the ML-DSA key pair from its seed takes a few milliseconds: once per seed.
+const pqKeys = new Map<string, { publicKey: string; secretKey: Uint8Array }>();
+
+function pqKeyPair(seed: string): { publicKey: string; secretKey: Uint8Array } {
+  let k = pqKeys.get(seed);
+  if (!k) {
+    const raw = Buffer.from(seed, "base64");
+    if (raw.length !== 32) throw new Error("identity.json: the post-quantum key seed is damaged.");
+    const made = ml_dsa87.keygen(new Uint8Array(raw));
+    k = { publicKey: b64u(Buffer.from(made.publicKey)), secretKey: made.secretKey };
+    pqKeys.set(seed, k);
+  }
+  return k;
 }
 
 /** Loads this install's identity from <dataDir>/identity.json, creating it on first use. */
 export function loadIdentity(dataDir: string, name = defaultName(dataDir)): Identity {
   const stored = storedKeys(dataDir);
   const key = createPrivateKey({ key: Buffer.from(stored.privateKey, "base64"), format: "der", type: "pkcs8" });
+  const pq = pqKeyPair(stored.pqSeed);
   return {
     name,
     publicKey: stored.publicKey,
+    pqPublicKey: pq.publicKey,
     sign: (message) => b64u(sign(null, Buffer.from(message), key)),
+    signPq: (message) => b64u(Buffer.from(ml_dsa87.sign(new TextEncoder().encode(message), pq.secretKey))),
   };
 }

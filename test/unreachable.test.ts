@@ -41,6 +41,7 @@ describe("an unreachable member", () => {
         signal,
         ice: blocked,
         isMember: (k) => members.has(k),
+        pqKeys: () => [],
         myJoin: () => undefined,
         have: () => ({}),
         missing: () => [],
