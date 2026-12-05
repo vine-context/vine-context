@@ -14,6 +14,7 @@ import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, proof, type Link } from "./link.js";
+import { bind, isOffer, reply, sessionKeys, type Sealer } from "./pq.js";
 import type { SignalFactory } from "./signal.js";
 
 interface Welcome {
@@ -94,9 +95,21 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
     });
 
     const ch = new FramedChannel(pc.createDataChannel("vine-join"));
-    ch.onMessage((m: any) => {
+    // Keys for this connection, once the challenge's key exchange is answered: the welcome must come sealed with them.
+    let sealer: Sealer | undefined;
+    ch.onMessage((raw: any) => {
       if (settled) return;
+      let m = raw;
+      if (raw?.t === "sealed") {
+        if (!sealer) return fail(new Error("The connection sent sealed data before agreeing keys."));
+        try {
+          m = sealer.open(raw);
+        } catch {
+          return fail(new Error("Data from the person who invited you didn't decrypt."));
+        }
+      } else if (raw?.t === "welcome") return fail(new Error("The welcome came unsealed."));
       if (m?.t === "challenge") {
+        if (sealer) return;
         if (m.v !== SYNC_PROTOCOL)
           return fail(
             new JoinRefused(
@@ -107,15 +120,25 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
           );
         const fp = fingerprints(pc);
         if (!fp) return fail(new Error("The connection has no certificate fingerprints to sign."));
+        if (!isOffer(m.kex) || typeof m.nonce !== "string") return fail(new Error("The person who invited you sent no usable key exchange."));
+        let ex: ReturnType<typeof reply>;
+        try {
+          ex = reply(m.kex);
+        } catch {
+          return fail(new Error("The key exchange failed."));
+        }
+        const kex = bind(m.kex, ex.reply);
+        sealer = sessionKeys({ secrets: [ex.dh, ex.ss], psk: link.secret, transcript: bind("join", m.nonce, me, kex), me: "newcomer", them: "desk" });
         ch.send({
           t: "auth",
           v: SYNC_PROTOCOL,
-          proof: proof(link.secret, m.nonce, me),
+          proof: proof(link.secret, m.nonce, `${me}:${kex}`),
           name: identity.name,
           key: identity.publicKey,
-          // Signed with both ends' DTLS fingerprints, so the proof only counts on this connection.
-          sig: identity.sign(`vine-id-v2:${m.nonce}:${me}:${fp.mine}:${fp.theirs}`),
+          // Signed with both ends' DTLS fingerprints and the key exchange, so the proof only counts on this connection.
+          sig: identity.sign(`vine-id-v3:${m.nonce}:${me}:${fp.mine}:${fp.theirs}:${kex}`),
           about: o.about ?? {},
+          kex: ex.reply,
         });
       } else if (m?.t === "denied") {
         fail(new JoinRefused(m.reason ?? "The code was refused."));

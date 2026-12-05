@@ -6,15 +6,23 @@
 // other. Of two members, the one with the smaller key makes the offer.
 //
 // A link's first frames, both ways:
-//   {t:"hi", v:2, key, nonce}
-//   {t:"prove", sig, proof, joined?}
-// sig is Ed25519 over the other's nonce and both ends' DTLS certificate
-// fingerprints, so it only counts on this connection: someone holding the
-// group secret who sits between two members and passes their frames along
-// can't make either side's proof verify. proof is an HMAC with the room's
-// secret. `joined` may carry the prover's add_member change, for a member who
-// sees them before their add_member reached it. Only current members are
-// accepted. Then both send {t:"have"} (one number per author), each sends what
+//   {t:"hi", v:3, key, nonce, kex}
+//   {t:"prove", sig, proof, c, joined?}
+// sig is Ed25519 over the other's nonce, both ends' DTLS certificate
+// fingerprints and the key exchange below, so it only counts on this
+// connection: someone holding the group secret who sits between two members
+// and passes their frames along can't make either side's proof verify. proof
+// is an HMAC with the room's secret over the same. `joined` may carry the
+// prover's add_member change, for a member who sees them before their
+// add_member reached it. Only current members are accepted.
+//
+// `kex` is a post-quantum key exchange (src/p2p/pq.ts): each side offers an
+// X25519 key and an ML-KEM-1024 key, and `c` in its proof encapsulates a
+// secret to the other's. Every frame after the proofs travels sealed with keys
+// made from both exchanges and the room's secret ({t:"sealed"}), so a recording
+// of the link stays unreadable even to someone who can later break DTLS.
+//
+// Then both send {t:"have"} (one number per author), each sends what
 // the other lacks ({t:"changes"}), and from then on new changes are forwarded
 // as they come. Links are pinged; one that goes quiet is dropped and set up
 // again.
@@ -33,6 +41,7 @@ import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, checkProof, proof, type Link } from "./link.js";
+import { Kex, bind, encapsulate, isOffer, sessionKeys, type KexOffer, type Sealer } from "./pq.js";
 import type { SignalFactory, Signaller } from "./signal.js";
 
 /** Up to 20 members: at most 19 links each. A little room for reconnects. */
@@ -114,6 +123,14 @@ interface PeerLink {
   leaving?: boolean;
   /** Sync frames that arrived before this side finished checking the link: handled once it has. */
   early: any[];
+  /** This side's key exchange for the link. */
+  kex: Kex;
+  /** Theirs, from their hello. */
+  theirOffer?: KexOffer;
+  /** The secret this side encapsulated to their offer, and its ciphertext (sent in this side's proof). */
+  mine?: { c: string; ss: Buffer };
+  /** The link's keys, once their proof checked out: every later frame, both ways, is sealed with them. */
+  sealer?: Sealer;
 }
 
 /** Failed attempts in a row before a member counts as unreachable. */
@@ -376,6 +393,7 @@ export class Mesh {
       since: new Date().toISOString(),
       initiator,
       early: [],
+      kex: new Kex(),
     };
     this.links.set(them, l);
     pc.onStateChange((s) => {
@@ -436,39 +454,74 @@ export class Mesh {
     l.ch = ch;
     ch.onClose(() => this.forget(l));
     ch.onMessage((m: any) => void this.onFrame(l, m));
-    const greet = () => this.send(l, { t: "hi", v: SYNC_PROTOCOL, key: this.myKey, nonce: l.nonce });
+    const greet = () => this.send(l, { t: "hi", v: SYNC_PROTOCOL, key: this.myKey, nonce: l.nonce, kex: l.kex.offer });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }
 
-  private async onFrame(l: PeerLink, m: any) {
+  /**
+   * Every frame comes in here. Only the two handshake frames travel in the
+   * clear, and only before the link has keys; everything else must be sealed
+   * with them, and is opened here in the order it arrived.
+   */
+  private async onFrame(l: PeerLink, raw: any) {
     l.lastHeard = Date.now();
+    if (raw?.t === "hi" || raw?.t === "prove") {
+      if (l.sealer) return this.close(l, "handshake frame after keys");
+      return this.handle(l, raw);
+    }
+    if (raw?.t !== "sealed") return this.close(l, "unsealed frame");
+    if (!l.sealer) return this.close(l, "sealed frame before keys");
+    let m: any;
+    try {
+      m = l.sealer.open(raw);
+    } catch {
+      return this.close(l, "frame did not decrypt");
+    }
+    if (m?.t === "hi" || m?.t === "prove" || m?.t === "sealed") return this.close(l, "bad sealed frame");
+    return this.handle(l, m);
+  }
+
+  private async handle(l: PeerLink, m: any) {
     switch (m?.t) {
       case "hi": {
         if (typeof m.key !== "string" || typeof m.nonce !== "string") return this.close(l, "bad hello");
         if (l.key && l.key !== m.key) return this.close(l, "key changed");
         l.key = m.key;
         if (m.v !== SYNC_PROTOCOL) return this.otherProtocol(l, typeof m.v === "number" && m.v > SYNC_PROTOCOL);
+        if (l.theirOffer) return this.close(l, "second hello");
+        if (!isOffer(m.kex)) return this.close(l, "bad key exchange");
         const fp = fingerprints(l.pc);
         if (!fp) return this.close(l, "no certificate fingerprints to sign");
-        // This side's fingerprint, then theirs: they check it with the same two, as they see them.
-        const msg = `vine-mesh-v2:${this.o.graphId}:${m.nonce}:${this.myKey}:${fp.mine}:${fp.theirs}`;
+        l.theirOffer = m.kex;
+        l.mine = encapsulate(m.kex);
+        // This side's fingerprint and offer, then theirs: they check it with the same, as they see them.
+        const kex = bind(l.kex.offer, m.kex, l.mine.c);
+        const msg = `vine-mesh-v3:${this.o.graphId}:${m.nonce}:${this.myKey}:${fp.mine}:${fp.theirs}:${kex}`;
         return this.send(l, {
           t: "prove",
           sig: this.o.identity.sign(msg),
-          proof: proof(l.room.link.secret, m.nonce, this.myKey),
+          proof: proof(l.room.link.secret, m.nonce, `${this.myKey}:${kex}`),
+          c: l.mine.c,
           joined: this.o.myJoin() ?? null,
         });
       }
       case "prove": {
-        if (!l.key) return this.close(l, "prove before hello");
-        if (l.state === "active") return;
+        if (!l.key || !l.theirOffer || !l.mine) return this.close(l, "prove before hello");
+        if (l.state === "active" || l.sealer) return;
         const fp = fingerprints(l.pc);
+        const kex = typeof m.c === "string" ? bind(l.theirOffer, l.kex.offer, m.c) : "";
         const ok =
           fp !== undefined &&
-          verifySignature(l.key, `vine-mesh-v2:${this.o.graphId}:${l.nonce}:${l.key}:${fp.theirs}:${fp.mine}`, m.sig) &&
-          checkProof(l.room.link.secret, l.nonce, l.key, m.proof);
+          kex !== "" &&
+          verifySignature(l.key, `vine-mesh-v3:${this.o.graphId}:${l.nonce}:${l.key}:${fp.theirs}:${fp.mine}:${kex}`, m.sig) &&
+          checkProof(l.room.link.secret, l.nonce, `${l.key}:${kex}`, m.proof);
         if (!ok) return this.close(l, "proof did not verify");
+        try {
+          l.sealer = this.linkKeys(l, m.c);
+        } catch {
+          return this.close(l, "key exchange failed");
+        }
         if (!this.o.isMember(l.key) && m.joined) await this.o.receive([m.joined], l.key);
         if (!this.o.isMember(l.key)) return this.close(l, "not a member");
         if (this.links.get(l.id) !== l) return;
@@ -483,7 +536,7 @@ export class Mesh {
         this.send(l, { t: "have", have: this.o.have() });
         this.giveSecret(l);
         // The other side may have checked us first and already sent its sync frames.
-        for (const f of l.early.splice(0)) await this.onFrame(l, f);
+        for (const f of l.early.splice(0)) await this.handle(l, f);
         return;
       }
       case "have": {
@@ -515,6 +568,25 @@ export class Mesh {
     }
   }
 
+  /**
+   * The link's keys: X25519 between the two offers, both ML-KEM secrets (the
+   * smaller key's first, as both sides see it), and the room's secret.
+   */
+  private linkKeys(l: PeerLink, theirC: string): Sealer {
+    const key = l.key!;
+    const theirs = l.kex.decapsulate(theirC);
+    const low = this.myKey < key;
+    const offers = low ? [l.kex.offer, l.theirOffer!] : [l.theirOffer!, l.kex.offer];
+    const cts = low ? [l.mine!.c, theirC] : [theirC, l.mine!.c];
+    return sessionKeys({
+      secrets: [l.kex.dh(l.theirOffer!.x), ...(low ? [l.mine!.ss, theirs] : [theirs, l.mine!.ss])],
+      psk: l.room.link.secret,
+      transcript: bind("mesh", this.o.graphId, ...(low ? [this.myKey, key] : [key, this.myKey]), offers, cts),
+      me: this.myKey,
+      them: key,
+    });
+  }
+
   /** They greeted with another sync protocol than this vine's (older, or newer): no link until the older side updates. */
   private otherProtocol(l: PeerLink, newer: boolean) {
     const key = l.key!;
@@ -528,9 +600,12 @@ export class Mesh {
     for (let i = 0; i < changes.length; i += BATCH) this.send(l, { t: "changes", changes: changes.slice(i, i + BATCH) });
   }
 
+  /** Sends a frame: sealed, except the two handshake frames. Nothing else goes out before the link has keys. */
   private send(l: PeerLink, m: Record<string, unknown>) {
+    const plain = m.t === "hi" || m.t === "prove";
+    if (!plain && !l.sealer) return;
     try {
-      l.ch?.send(m);
+      l.ch?.send(plain ? m : l.sealer!.seal(m));
     } catch {
       this.forget(l);
     }

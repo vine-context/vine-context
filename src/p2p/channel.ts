@@ -6,7 +6,8 @@ import type { DataChannel } from "node-datachannel";
 import type { Message } from "./protocol.js";
 
 const CHUNK = 16_000;
-const MAX_MESSAGE = 8 * 1024 * 1024;
+// 8 MB of frame, plus a third for sealing (src/p2p/pq.ts base64-encodes it).
+const MAX_MESSAGE = 11 * 1024 * 1024;
 
 type Chunk = { t: "chunk"; id: number; i: number; n: number; d: string };
 

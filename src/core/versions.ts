@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** The handshake version members and newcomers must share to link (see src/p2p/mesh.ts). */
-export const SYNC_PROTOCOL = 2;
+export const SYNC_PROTOCOL = 3;
 
 /** The environment variable the plugin's MCP settings pass: the plugin's own version. */
 export const PLUGIN_VERSION_ENV = "VINE_PLUGIN_VERSION";

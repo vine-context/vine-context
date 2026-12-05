@@ -85,6 +85,8 @@ A membership change that arrives late makes a machine rebuild its store from the
 
 Online members meet in a signalling room named and sealed with the group secret, then link to each other directly over WebRTC data channels (DTLS), up to 20 members. Each side proves the secret and signs with its key; the signature covers the connection's own DTLS fingerprints, so a proof can't be passed along by someone sitting between two members.
 
+Inside each link the two sides also agree keys of their own, made to hold against a future quantum computer: a hybrid key exchange (X25519 and ML-KEM-1024), mixed with the group secret. Its public halves travel in the first two frames and are covered by the signatures and proofs above. Every frame after that is sealed with AES-256-GCM under those keys, one per direction, with a counter so frames can't be replayed or reordered. WebRTC's own DTLS still encrypts the channel, but the DTLS stacks in use today agree keys with elliptic curves only, so someone who records a link now could hope to open DTLS later; the sealed frames inside would still be unreadable. These are the CNSA 2.0 algorithm choices (ML-KEM-1024, AES-256, SHA-384): see [src/p2p/pq.ts](../src/p2p/pq.ts).
+
 Links and relay connections are pinged and replaced when they go quiet, and reconnect for as long as the host runs. Changes are forwarded, so members who are never online together still get each other's writes through anyone who is.
 
 Each machine learns its public address from public STUN servers (Google's and Cloudflare's by default). If two machines can't reach each other directly, a TURN server carries their link: `vine setup` or `vine turn set --provider cloudflare` sets up Cloudflare's on your own account (Vine mints short-lived credentials from your key at connect time), or `vine turn set` stores one you run, and `vine status` and the contexts panel’s *Settings* tab say which links are relayed. See [Strict networks](GUIDE.md#turn-and-stun-on-strict-networks).
@@ -93,7 +95,7 @@ Each machine learns its public address from public STUN servers (Google's and Cl
 
 A code is `vine1_<room>.<secret>`, one per invite, answered by the admin machine that made it.
 
-The newcomer proves it knows the secret (HMAC) and holds its key (Ed25519), and receives the graph id, the group secret and the whole log. Each code lets in one machine. [Using join codes](GUIDE.md#join-codes).
+The newcomer proves it knows the secret (HMAC) and holds its key (Ed25519), and receives the graph id, the group secret and the whole log, sealed with keys from the same post-quantum key exchange mixed with the code's secret. Each code lets in one machine. [Using join codes](GUIDE.md#join-codes).
 
 ## What agents can do
 
