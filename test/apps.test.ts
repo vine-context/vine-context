@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { fetchActivity } from "../apps/src/contexts/pages.js";
 import { defaultName, loadIdentity, nameSource } from "../src/core/identity.js";
 import { LocalHost } from "../src/host/client.js";
 import { Host } from "../src/host/host.js";
@@ -158,6 +159,23 @@ describe("MCP App views", () => {
     const said = (r.content as { text: string }[]).map((x) => x.text).join("\n");
     expect(said).toContain("contexts panel");
     expect(said).not.toContain("Shown in the contexts panel");
+  });
+
+  it("opens a large context with the snapshot's first page, and the view fetches the rest", async () => {
+    const alice = await agent("alice");
+    const long = (i: number) => `Claim ${i}: ` + "a finding worth keeping, written out at length. ".repeat(35);
+    for (let i = 0; i < 30; i++) await alice.call("add_claim", { text: long(i) });
+    const r = await alice.raw("open_view");
+    // A host may refuse a large result, so the view opens with one page.
+    expect(r.structuredContent.snapshot).toMatchObject({ page: 0, pages: expect.any(Number) });
+    expect(r.structuredContent.snapshot.pages).toBeGreaterThan(1);
+    expect(JSON.stringify(r.structuredContent).length).toBeLessThan(60_000);
+    const { activity, held } = await fetchActivity((tool, args) => alice.call(tool, args), "main");
+    expect((activity as any).snapshot.nodes).toHaveLength(30);
+    // Unchanged since: the rest isn't fetched again.
+    let calls = 0;
+    await fetchActivity((tool, args) => (calls++, alice.call(tool, args)), "main", held);
+    expect(calls).toBe(1);
   });
 
   it("opens the console with your sharing state", async () => {

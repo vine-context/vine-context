@@ -1407,10 +1407,10 @@ export class Session {
           const none = { using: "no context", context: null, contexts: [], your_contexts: this.localNames(), next: this.noContext() };
           return both(none, { view, ...none });
         }
-        const state = await this.activity({ limit: 40, snapshot: true, context });
-        const snap = state.snapshot as Snapshot;
+        // Only the snapshot's first page: a host may refuse a large result, and the view fetches the rest itself.
+        const state = await this.activity({ limit: 40, snapshot: true, snapshot_page: 0, context });
         // The agent gets a line about what the person now sees, not the whole context.
-        return both({ showing: state.using, context: state.context, items: snap.nodes.length, note: "The person is looking at the contexts panel." }, { view, ...state });
+        return both({ showing: state.using, context: state.context, note: "The person is looking at the contexts panel." }, { view, ...state });
     };
   }
 

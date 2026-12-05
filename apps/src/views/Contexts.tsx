@@ -55,6 +55,7 @@ import { Textarea } from "@squonkstack/ui/textarea";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NoToolCalls, asks, copyText, usePoll, type Bridge } from "../bridge";
+import { fetchActivity, morePages } from "../contexts/pages";
 import {
   ago,
   answerPrompt,
@@ -394,18 +395,26 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
     if (viewing.current && viewing.current !== r.context) viewing.current = null; // it was taken out of the chat
   };
 
+  /** The whole snapshot last fetched, so an unchanged one isn't fetched again. */
+  const heldSnap = useRef<Awaited<ReturnType<typeof fetchActivity>>["held"]>(undefined);
+
   const refresh = async (which = viewing.current) => {
     try {
-      take(await b.call<Activity | NoContext>("recent", { activity: true, limit: 40, snapshot: true, ...(which ? { context: which } : {}) }));
+      const got = await fetchActivity((tool, args) => b.call(tool, args), which, heldSnap.current);
+      heldSnap.current = got.held;
+      take(got.activity);
     } catch (e) {
       setReady(true);
       setTrouble(e instanceof NoToolCalls ? "This app can’t refresh the view. Ask your agent to open the contexts panel again." : (e as Error).message);
     }
   };
 
-  // The result of the tool call that opened the view, then a poll.
+  // The result of the tool call that opened the view (the first page of a large snapshot), then a poll that fetches the rest.
   useEffect(() => {
-    if (b.data && typeof b.data === "object" && "your_contexts" in b.data) take(b.data as Activity | NoContext);
+    if (!(b.data && typeof b.data === "object" && "your_contexts" in b.data)) return;
+    const r = b.data as Activity | NoContext;
+    take(r);
+    if (morePages(r) && b.canCall) void refresh(r.context);
   }, [b.data]);
   usePoll(() => void (b.canCall && refresh()), POLL_MS, [b.canCall]);
 
