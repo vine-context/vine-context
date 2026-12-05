@@ -230,6 +230,25 @@ function openai(c: { baseUrl: string; model: string; apiKey?: string }): ChatPro
   };
 }
 
+/** Models that don't chat, which a server's list also holds: embeddings, speech, images, moderation. */
+const NOT_CHAT = /embed|tts|whisper|transcri|dall-e|image|sora|moderation|davinci|babbage|realtime|audio|computer-use/i;
+
+/**
+ * The chat models a server that speaks OpenAI's API says it has (GET /models), with the
+ * names some servers give them (OpenRouter's "OpenAI: GPT-5.4 Mini"). Throws as fetch does,
+ * or with the status the server answered.
+ */
+export async function listModels(c: { baseUrl: string; apiKey?: string }, signal?: AbortSignal): Promise<{ id: string; name?: string }[]> {
+  const url = `${c.baseUrl.trim().replace(/\/+$/, "")}/models`;
+  const res = await fetch(url, { headers: c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}, signal });
+  if (!res.ok) throw Object.assign(new Error(`${url} answered ${res.status}`), { status: res.status });
+  const data = ((await res.json()) as { data?: { id?: unknown; name?: unknown }[] }).data ?? [];
+  return data
+    .filter((m): m is { id: string; name?: unknown } => typeof m.id === "string" && !NOT_CHAT.test(m.id))
+    .map((m) => ({ id: m.id, ...(typeof m.name === "string" && m.name !== m.id ? { name: m.name } : {}) }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 export function makeProvider(c: ProviderConfig): ChatProvider | undefined {
   if (c.kind === "webllm") return webllm(c.model);
   if (c.kind === "openai") return openai(c);

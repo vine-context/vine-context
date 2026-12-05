@@ -18,7 +18,7 @@ import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import { fit, lostAt } from "../models/gpu.js";
-import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
+import { listModels, LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
 import { runChecks, type Checks } from "./settings.js";
@@ -50,7 +50,7 @@ export const chosenLocal = (d: ChatDraft, checks: Checks | undefined): LocalMode
 /** Whether the model offered can run here: "no" means the choice is turned off. */
 export const browserFit = (checks: Checks | undefined, m: LocalModel) => (checks ? fit(checks.gpu, m.vramMb, lostAt(m.id)) : { state: "ok" as const, why: undefined });
 
-/** Places a model with a key is usually had from, to fill the address in. */
+/** Places a model with a key is usually had from: the address field suggests them. */
 const PRESETS = [
   { name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-5.4-mini", hint: "gpt-5.4-mini" },
   { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "", hint: "openai/gpt-5.4-mini" },
@@ -70,6 +70,53 @@ export function configOf(d: ChatDraft, checks: Checks | undefined): ProviderConf
   return { kind: "none" };
 }
 
+/** What the model field can say about the server's own list of models. */
+type ServerModels = { state: "idle" } | { state: "asking" } | { state: "listed"; models: { id: string; name?: string }[] } | { state: "failed"; status?: number };
+
+/** A whole http(s) address, not one still being typed: a host with a dot in it, or this computer. */
+function looksLikeServer(address: string): boolean {
+  try {
+    const url = new URL(address);
+    return (url.protocol === "https:" || url.protocol === "http:") && (/\.[a-z]{2,}$/i.test(url.hostname) || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+/** The models the server at the address says it has, asked for a moment after the address or key stops changing. */
+function useServerModels(baseUrl: string, apiKey: string, on: boolean): ServerModels {
+  const [found, setFound] = useState<ServerModels>({ state: "idle" });
+  useEffect(() => {
+    const address = baseUrl.trim();
+    if (!on || !looksLikeServer(address)) {
+      setFound({ state: "idle" });
+      return;
+    }
+    const stop = new AbortController();
+    const wait = setTimeout(() => {
+      setFound({ state: "asking" });
+      listModels({ baseUrl: address, apiKey: apiKey.trim() || undefined }, stop.signal).then(
+        (models) => setFound({ state: "listed", models }),
+        (e) => !stop.signal.aborted && setFound({ state: "failed", status: (e as { status?: number }).status })
+      );
+    }, 600);
+    return () => {
+      clearTimeout(wait);
+      stop.abort();
+    };
+  }, [baseUrl, apiKey, on]);
+  return found;
+}
+
+/** The model field's helper text, which says whether the server listed its models. */
+function modelHelp(found: ServerModels): string {
+  if (found.state === "asking") return "The model's name on that server. Asking it which models it has…";
+  if (found.state === "listed" && found.models.length) return `The model's name on that server: pick one of the ${found.models.length} it lists, or type one.`;
+  if (found.state === "failed" && (found.status === 401 || found.status === 403)) return "The model's name on that server. Its models are listed here once its key is in.";
+  if (found.state === "failed" || found.state === "listed") return "The model's name on that server. It didn't list its models, so type the name.";
+  return "The model's name on that server.";
+}
+
 /** Your own model was chosen, and its address or name is still missing. */
 export const incomplete = (d: ChatDraft) => d.choice === "server" && (!d.baseUrl.trim() || !d.model.trim());
 
@@ -78,6 +125,15 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
   const small = browserModel(checks);
   const smallFit = browserFit(checks, small);
   const preset = PRESETS.find((p) => p.baseUrl === draft.baseUrl.trim());
+  const found = useServerModels(draft.baseUrl, draft.apiKey, draft.choice === "server" && !disabled);
+  // Before the server answers (or if it can't), its usual model; the list stays mounted so the field keeps its focus.
+  const modelSuggestions = found.state === "listed" && found.models.length ? found.models.map((m) => ({ value: m.id, description: m.name })) : preset?.model ? [preset.model] : [];
+  // Moving to another server also moves its usual model with it (none, for most), unless the person typed a model of their own.
+  const changeAddress = (baseUrl: string) => {
+    const next = PRESETS.find((p) => p.baseUrl === baseUrl.trim());
+    const ownModel = draft.model.trim() !== "" && draft.model !== preset?.model;
+    onChange({ ...draft, baseUrl, ...(next !== preset && !ownModel ? { model: next?.model ?? "" } : {}) });
+  };
   // A model that can't run here isn't left chosen: the person would only find out after the download.
   useEffect(() => {
     if (draft.choice === "browser" && smallFit.state === "no") onChange({ ...draft, choice: "none" });
@@ -109,17 +165,18 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
       />
       {draft.choice === "server" && (
         <VStack gap="sm">
-          <HStack gap="xs" align="center" wrap>
-            <Text tone="muted">Fill in for</Text>
-            {PRESETS.map((p) => (
-              <Button key={p.name} variant={preset === p ? "secondary" : "ghost"} aria-pressed={preset === p} disabled={disabled} onClick={() => onChange({ ...draft, baseUrl: p.baseUrl, model: p.model })}>
-                {p.name}
-              </Button>
-            ))}
-          </HStack>
-          <TextField label="Address" helperText="The server's base address, ending in /v1. Anything that speaks OpenAI's chat API works." value={draft.baseUrl} onChange={(e) => onChange({ ...draft, baseUrl: e.target.value })} fullWidth disabled={disabled} autoComplete="off" />
-          <TextField label="Model" placeholder={preset?.hint} helperText="The model's name on that server." value={draft.model} onChange={(e) => onChange({ ...draft, model: e.target.value })} fullWidth disabled={disabled} autoComplete="off" />
+          <TextField
+            label="Address"
+            helperText="The server's base address, ending in /v1: pick one, or type any server that speaks OpenAI's chat API."
+            suggestions={PRESETS.map((p) => ({ value: p.baseUrl, label: p.name }))}
+            value={draft.baseUrl}
+            onChange={(e) => changeAddress(e.target.value)}
+            fullWidth
+            disabled={disabled}
+            autoComplete="off"
+          />
           <TextField label="API key" type="password" autoComplete="off" helperText="For a hosted model. A model server on your own computer usually needs none." value={draft.apiKey} onChange={(e) => onChange({ ...draft, apiKey: e.target.value })} fullWidth disabled={disabled} />
+          <TextField label="Model" placeholder={preset?.hint} helperText={modelHelp(found)} suggestions={modelSuggestions} value={draft.model} onChange={(e) => onChange({ ...draft, model: e.target.value })} fullWidth disabled={disabled} autoComplete="off" />
           <HStack gap="xs" align="start">
             <Text as="span" tone="muted">
               <LockIcon />
