@@ -352,7 +352,7 @@ async function clearError($: Engine) {
 /** Why the server didn't answer, in words that say what to do about it. */
 function trouble(message: string): string {
   if (/unknown tool|not found|no such tool|invalid arguments for tool/i.test(message))
-    return 'This chat is still running an older vine-context server. Start a new chat (or restart this one) to pick up the new one.'
+    return 'This chat runs an older vine-context server. Start a new chat to use the new one.'
   if (/not connected|no server|disconnected|closed/i.test(message)) return 'The vine-context server isn’t connected in this chat. Check it’s enabled, then start a new chat.'
   return message
 }
@@ -565,8 +565,8 @@ async function draft($: Engine, text: string, what: string) {
     const box = await $.prompt.read()
     const kept = box.text.replace(/\s+$/, '')
     const r = await $.prompt.fill({ text: kept ? `${kept}\n\n${text}` : text })
-    if (r.isFilled) await clearError($).then(() => say($, `Your ${what} is started in the prompt box: finish its last line, then press Enter to send it to your agent.`))
-    else await fail($, r.refusal === 'dialog' ? 'Close the open dialog first: the prompt box can’t take text while it’s up.' : 'The prompt box couldn’t take the text here.')
+    if (r.isFilled) await clearError($).then(() => say($, `Your ${what} is in the prompt box: finish it and press Enter.`))
+    else await fail($, r.refusal === 'dialog' ? 'Close the open dialog first.' : 'The prompt box couldn’t take the text here.')
   } catch (e) {
     await fail($, (e as Error).message)
   }
@@ -594,7 +594,7 @@ async function openExplorer($: Engine): Promise<{ opened: boolean; text: string 
     // A server with no browser page answers with the view's data instead of a link.
     if (r?.view !== 'browser') return { opened: false, text: 'This chat’s vine-context server can’t open a browser page. Ask your agent to show the explorer instead.' }
     if (!r.opened) return { opened: false, text: 'No browser tab could be opened on this machine. Ask your agent for the explorer’s link.' }
-    return { opened: true, text: 'Explorer opened in your browser. It updates by itself.' }
+    return { opened: true, text: 'Explorer opened in your browser.' }
   } catch (e) {
     return { opened: false, text: trouble((e as Error).message) }
   }
@@ -626,8 +626,8 @@ async function openPane($: Engine, contexts = false) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'contexts', description: "Open this chat's context: what needs you, its questions and threads, claims, people, and the chat's contexts" })
-    await $.command.register({ name: 'explorer', description: "Open this chat's context as a graph in your browser: its claims, questions and the links between them, updating as it changes" })
+    await $.command.register({ name: 'contexts', description: "Open this chat's context: what needs you, questions, claims and people" })
+    await $.command.register({ name: 'explorer', description: "Open this chat's context as a graph in your browser" })
     poll?.cancel()
     loading?.cancel()
     seen = undefined
@@ -1086,10 +1086,10 @@ export const register: Register = on => {
               c
                 ? severalOn
                   ? c.writes_here
-                    ? 'Your agent looks things up in this context, and records new items in it unless another context clearly fits better.'
-                    : 'Your agent looks things up in this context, and records a new item in it only when the item fits its topic.'
-                  : 'This chat uses this context: your agent looks things up in it and records new claims and questions in it. Turning it off only affects this chat. Your copy stays on this machine.'
-                : 'This chat isn’t using this context. Turn it on to open it here, share it or change its settings.',
+                    ? 'Your agent reads this context and writes to it unless another fits better.'
+                    : 'Your agent reads this context and writes to it only what fits its topic.'
+                  : 'Your agent reads and writes this context. Turning it off affects only this chat; your copy stays on this machine.'
+                : 'Not used in this chat. Turn it on to open, share or change it.',
             )}
             {pin(n, 'detail-')}
           </Box>
@@ -1114,7 +1114,7 @@ export const register: Register = on => {
               : relays === 0
                 ? meta('This machine can’t reach the servers that help members find each other, so nothing syncs right now.')
                 : alone
-                  ? meta(d?.open_invites ? 'Nobody has joined yet. Syncing starts when someone uses a join code you sent.' : 'Nobody else is in this context yet. Invite someone to share it with them.')
+                  ? meta(d?.open_invites ? 'Nobody has joined yet. Syncing starts when someone uses a join code you sent.' : 'Nobody else is in this context yet.')
                   : null}
             {(
               <Box flexDirection="row" gap="xs" flexWrap="wrap">
@@ -1133,9 +1133,9 @@ export const register: Register = on => {
                 {!inTab &&
                   sharing !== undefined &&
                   (sharing ? (
-                    <Button key={`detail-offline-${n}`} label="Go offline" variant="secondary" dimColor onPress={() => void act($, 'sharing', { action: 'off', context: n }, `'${n}' is offline: not syncing until you go online again.`)} />
+                    <Button key={`detail-offline-${n}`} label="Go offline" variant="secondary" dimColor onPress={() => void act($, 'sharing', { action: 'off', context: n }, `'${n}' is offline.`)} />
                   ) : (
-                    <Button key={`detail-online-${n}`} label="Go online" variant="secondary" onPress={() => void act($, 'sharing', { action: 'on', context: n }, `'${n}' is back online: syncing with the other members.`)} />
+                    <Button key={`detail-online-${n}`} label="Go online" variant="secondary" onPress={() => void act($, 'sharing', { action: 'on', context: n }, `'${n}' is back online.`)} />
                   ))}
               </Box>
             )}
@@ -1155,7 +1155,7 @@ export const register: Register = on => {
                     key={`copy-made-${n}`}
                     label="Copy"
                     variant="secondary"
-                    onPress={(press: UiPressArgument) => void $.ui.copy({ text: fresh.send, surface: press.surface }).then(r => r.isCopied && $.ui.toast('Copied: send it privately, to that one person.'))}
+                    onPress={(press: UiPressArgument) => void $.ui.copy({ text: fresh.send, surface: press.surface }).then(r => r.isCopied && $.ui.toast('Copied. Send it privately to one person.'))}
                   />,
                   'center',
                 )}
@@ -1190,7 +1190,7 @@ export const register: Register = on => {
           </Box>
           <Box flexDirection="column" gap="xs">
             {heading('Delete')}
-            {meta('Deletes this machine’s copy for good. Other members keep theirs. You’ll be asked to confirm.')}
+            {meta('Deletes this machine’s copy for good. Other members keep theirs.')}
             <Box flexDirection="row">
               <Button
                 key={`ask-delete-${n}`}
@@ -1217,7 +1217,7 @@ export const register: Register = on => {
       <Box key="saves-choice" flexDirection="column" gap="xs">
         <Button key="save-all" label={`${scope === 'all' ? '●' : '○'} ${SAVE_ALL}`} variant={scope === 'all' ? 'primary' : 'secondary'} onPress={() => void update($, saveScope, () => 'all')} />
         <Button key="save-topic" label={`${scope === 'topic' ? '●' : '○'} ${SAVE_TOPIC}`} variant={scope === 'topic' ? 'primary' : 'secondary'} onPress={() => void update($, saveScope, () => 'topic')} />
-        {meta(scope === 'all' ? 'Your agent records every decision, fact and open question from the chat.' : 'Your agent records only what is about the topic you give.')}
+        {meta(scope === 'all' ? 'Your agent records every decision, fact and open question from the chat.' : 'Your agent records only what fits the topic.')}
       </Box>
     )
 
@@ -1287,7 +1287,7 @@ export const register: Register = on => {
       return modal(
         'rename-context-step',
         `Rename ${n}`,
-        'The name is this machine’s label for it. Other members keep their own name for it, and every chat and folder here that uses it follows the new one.',
+        'This renames it on this machine only. Chats and folders here follow the new name.',
         <Box flexDirection="column" gap="sm">
           <Input
             key={`rename-context-${n}`}
@@ -1318,7 +1318,7 @@ export const register: Register = on => {
         inviteNote = ''
         close()
         if (inChat(n) && a?.context === n && !(managedNow === n)) void update($, tab, () => 'people' as Tab)
-        void act($, 'share_context', { ...(text.trim() ? { label: text.trim() } : {}), ...(role !== 'contributor' ? { role } : {}), context: n }, 'Join code made. Copy it and send it privately, to that one person.')
+        void act($, 'share_context', { ...(text.trim() ? { label: text.trim() } : {}), ...(role !== 'contributor' ? { role } : {}), context: n }, 'Join code made. Send it privately to one person.')
       }
       return modal(
         'invite-step',
@@ -1342,7 +1342,7 @@ export const register: Register = on => {
             'Who is it for? (optional)',
             <Input
               key="invite-note"
-              placeholder="e.g. Sam: shown when they join, so a code used by someone else stands out"
+              placeholder="e.g. Sam: shown when they join"
               autoFocus
               onInput={(v: string) => (inviteNote = v)}
               onSubmit={make}
@@ -1351,7 +1351,7 @@ export const register: Register = on => {
           <Box flexDirection="row">
             <Button key="make-code" label="Make join code" variant="primary" onPress={() => make(inviteNote)} />
           </Box>
-          {meta('This machine answers the code, so it must be online when they use it. Everyone in the context is told who joined.')}
+          {meta('This machine must be online when they use the code. Everyone is told who joined.')}
         </Box>,
         { label: 'Cancel', onPress: close },
       )
@@ -1402,7 +1402,7 @@ export const register: Register = on => {
                   You made this context. The other members keep syncing with each other, but the join codes you made stop working.
                 </Text>
               )}
-              {inChat(n) && meta('To only stop using it in this chat, turn it off instead: it stays on this machine.')}
+              {inChat(n) && meta('To stop using it only in this chat, turn it off instead.')}
             </Box>,
             'warning',
           )}
@@ -1439,7 +1439,7 @@ export const register: Register = on => {
         return update($, creating, () => null)
           .then(() => update($, switching, () => false))
           .then(() => update($, viewing, () => name))
-          .then(() => act($, 'use_context', { name, description, ...(a ? { mode: 'add' } : {}) }, `Created '${name}'${a ? ' and added it to this chat' : ''}. No one is invited yet: use Invite someone when you want to let a person in.`))
+          .then(() => act($, 'use_context', { name, description, ...(a ? { mode: 'add' } : {}) }, `Created '${name}'${a ? ' and added it to this chat' : ''}. No one is invited yet.`))
       }
       return modal(
         'new-context-step',
@@ -1458,7 +1458,7 @@ export const register: Register = on => {
                 return create()
               }}
             />,
-            'Short: lower-case letters, digits and dashes.',
+            'Lower-case letters, digits and dashes.',
           )}
           {savesChoice(scope)}
           {scope === 'topic' &&
@@ -1474,7 +1474,7 @@ export const register: Register = on => {
                   return create()
                 }}
               />,
-              'Every member’s agent reads this to decide what belongs there. You can change it later.',
+              'Members’ agents use this to decide what belongs. You can change it later.',
             )}
           {creatingNow.error && (
             <Text color="error" wrap="wrap">
@@ -1485,7 +1485,7 @@ export const register: Register = on => {
             <Button key="create-context" label="Create" variant="primary" onPress={() => create()} />
             <Button key="cancel-create" label="‹ Cancel" variant="secondary" dimColor onPress={close} />
           </Box>
-          {meta('It’s yours: you’re its admin, and it’s added to this chat. Invite people from its People tab, or with Share in the list.')}
+          {meta('You’ll be its admin, and this chat will use it.')}
         </Box>,
         { label: 'Cancel', onPress: close },
       )
@@ -1514,11 +1514,11 @@ export const register: Register = on => {
         'Contexts in this chat',
         none
           ? here.length
-            ? 'This chat has no context yet, so your agent will ask which it’s for. Turn one on, or create one.'
+            ? 'No context yet, so your agent will ask which to use. Turn one on, or create one.'
             : 'A context holds what a group knows, as claims and questions, shared with the people you invite. Create one for this chat, or join one with a code someone sent you.'
           : many
-            ? 'Your agent reads all of these, and puts each new item in the one whose topic fits. ✎ marks where it writes when none clearly does.'
-            : 'Most chats use one context. Turn another on to use it too: your agent then picks the right one for each item.',
+            ? 'Your agent reads all of these and writes each item to the one whose topic fits. ✎ marks where it writes when none does.'
+            : 'Most chats use one context. Turn on another and your agent picks the right one for each item.',
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="column" gap="xs">
             <Box flexDirection="row">
@@ -1624,10 +1624,10 @@ export const register: Register = on => {
       return modal(
         'rename-step',
         'Your name',
-        `Everyone sees you as ${a.you.name}. Each person names themselves: the name travels with your key, to every context on this machine, and every member sees the change.`,
+        `Everyone sees you as ${a.you.name}. Your name applies to every context on this machine, and every member sees the change.`,
         <Input
           key="my-name"
-          label="The name you’d like others to see"
+          label="Your name"
           value={a.you.name}
           submitLabel="Rename"
           autoFocus
@@ -1646,7 +1646,7 @@ export const register: Register = on => {
       return modal(
         'remove-step',
         `Remove ${leaving.name}?`,
-        `Every member’s machine stops syncing with ${leaving.name} and refuses their later changes. What they wrote stays, and they keep the copy they already had.`,
+        `Members stop syncing with ${leaving.name} and refuse their later changes. What they wrote stays, and they keep their copy.`,
         <Box flexDirection="row" gap="xs" flexWrap="wrap">
           <Button
             key={`confirm-${leaving.fingerprint}`}
@@ -1742,7 +1742,7 @@ export const register: Register = on => {
               {undo(item)}
               {withdraw(item)}
             </Box>
-            {!answered && !item.ended && meta('Agents reply on the thread. Answer in the chat starts your answer in the prompt box: finish it and send it, and your agent records it as a claim that answers the question.')}
+            {!answered && !item.ended && meta('Answer in the chat starts your answer in the prompt box; send it and your agent records it as a claim.')}
           </Box>,
           back,
         )
@@ -1791,7 +1791,7 @@ export const register: Register = on => {
             {undo(item)}
             {withdraw(item)}
           </Box>
-          {rel.current(item) && canWrite && meta('Correct it when it’s wrong or out of date: it starts in the prompt box, and once you send it the new claim replaces this one, which stays in the history. Withdraw it when it should never have been recorded.')}
+          {rel.current(item) && canWrite && meta('Correct it when it’s wrong or out of date: it starts in the prompt box, and the old one stays in the history. Withdraw it if it should never have been recorded.')}
         </Box>,
         back,
       )
@@ -1820,7 +1820,7 @@ export const register: Register = on => {
     const unshown = members.length - shown.length
     const unshownOnline = members.filter((p: Person) => p.online).length - shown.filter((p: Person) => p.online).length
     const counts: Record<Tab, number | undefined> = { overview: undefined, questions: t?.open.length, claims: t?.claims.length, people: members.length, settings: undefined }
-    const goOnline = <Button key="go-online" label="Go online" variant="primary" onPress={() => void act($, 'sharing', { action: 'on', ...ctx }, 'Back online: syncing with the other members.')} />
+    const goOnline = <Button key="go-online" label="Go online" variant="primary" onPress={() => void act($, 'sharing', { action: 'on', ...ctx }, 'Back online.')} />
 
     const header = (
       <Box flexDirection="column" gap="xs">
@@ -1836,7 +1836,7 @@ export const register: Register = on => {
               plain
               dimColor
               onPress={() =>
-                void act($, 'sharing', { action: a.sharing ? 'off' : 'on', ...ctx }, a.sharing ? 'Offline: not syncing until you go online again.' : 'Back online: syncing with the other members.')
+                void act($, 'sharing', { action: a.sharing ? 'off' : 'on', ...ctx }, a.sharing ? 'Offline: not syncing.' : 'Back online.')
               }
             >
               <Text size="footnote" underline>
@@ -1971,8 +1971,8 @@ export const register: Register = on => {
       const ICON: Record<string, string> = { claim: '📌', question: '❓', reply: '↳', link: '🔗', withdraw: '✕', add_member: '👋', remove_member: '🚪', set_role: '🔑', rename: '✎', describe: '✎', create: '✦' }
       const need = (key: string, tone: string, text: unknown, button: unknown) => card(`need-${key}`, split(`need-row-${key}`, <Text wrap="wrap">{text}</Text>, button, 'center'), tone)
       const needs = [
-        !a.sharing && need('offline', 'warning', 'You’re offline: what you write stays on this machine, and you don’t see what others add, until you’re back.', goOnline),
-        a.sharing && a.relays_up === 0 && need('relays', 'warning', 'No signalling relay is reachable, so the other members can’t find this machine right now.', null),
+        !a.sharing && need('offline', 'warning', 'You’re offline: what you write stays here, and others’ changes don’t arrive, until you go online.', goOnline),
+        a.sharing && a.relays_up === 0 && need('relays', 'warning', 'No signalling relay is reachable, so other members can’t find this machine.', null),
         rel.conflicts.length > 0 &&
           need(
             'conflicts',
@@ -2000,7 +2000,7 @@ export const register: Register = on => {
           need(
             'alone',
             'suggestion',
-            'It’s just you here so far.',
+            'Only you so far.',
             <Button key="need-invite" label="Invite someone" variant="primary" onPress={() => ((inviteNote = ''), void update($, inviting, () => ({ name: a.context, role: 'contributor' as Invite['role'] })))} />,
           ),
         invites.length > 0 && need('invites', 'subtle', `${invites.length} join code${invites.length === 1 ? ' is' : 's are'} waiting to be used.`, <Button key="see-invites" label="See" variant="secondary" onPress={() => setTab('people')} />),
@@ -2052,7 +2052,7 @@ export const register: Register = on => {
       const happened = (
         <Box key="overview-recent" flexDirection="column" gap="sm" {...(fit === 'wide' ? { width: '50%', flexGrow: 1, flexShrink: 1 } : {})}>
           {heading('Recent activity')}
-          {!feed.length && meta('Nothing yet. What your agent and the other members’ agents record shows up here.')}
+          {!feed.length && meta('Nothing recorded yet.')}
           {folded('recent', feed, RECENT, 'changes', 'change', (c: Change) =>
             split(
               `act-${c.id}`,
@@ -2183,7 +2183,7 @@ export const register: Register = on => {
                   : scope === 'open'
                     ? t.answered.length
                       ? '✓ Every question has an answer.'
-                      : 'No questions yet. When your agent records something the group needs to find out, it shows up here with its thread.'
+                      : 'No questions yet.'
                     : scope === 'answered'
                       ? 'No question has been answered yet.'
                       : 'You haven’t asked anything here yet.'}
@@ -2191,7 +2191,7 @@ export const register: Register = on => {
             )}
           {paged(list).map(question)}
           {showMore(list.length)}
-          {meta('Agents ask and reply. Answer gives your agent your answer, and it records it as a claim.')}
+          {meta('Answer hands your answer to your agent to record as a claim.')}
         </Box>
       )
     } else if (current === 'claims') {
@@ -2269,7 +2269,7 @@ export const register: Register = on => {
                 {f.text
                   ? 'No claims match.'
                   : scope === 'current'
-                    ? 'No claims yet. What your agent records as true shows up here. Try “Save what this chat learned” on the Overview.'
+                    ? 'No claims yet. Try “Save what this chat learned” on the Overview.'
                     : scope === 'mine'
                       ? 'None of the current claims are yours.'
                       : 'Nothing has been replaced or withdrawn.'}
@@ -2307,7 +2307,7 @@ export const register: Register = on => {
               )
             })}
           {scope !== 'conflicts' && showMore(list.length)}
-          {scope === 'history' && meta('Nothing is deleted: replaced and withdrawn claims stay, so anyone can see what the group believed before.')}
+          {scope === 'history' && meta('Replaced and withdrawn claims stay, so anyone can see what was believed before.')}
         </Box>
       )
     } else {
@@ -2400,7 +2400,7 @@ export const register: Register = on => {
                   'center',
                 )}
                 {invites.length === 0
-                  ? meta('Each code lets one person in: whoever uses it first. Codes stay here until they’re used, cancelled or expire.')
+                  ? meta('Each code lets in one person: whoever uses it first.')
                   : invites.map((i: Invite) => {
                       const send = `Join my context graph: /vine-context:join ${i.code}`
                       const left = Math.max(0, Date.parse(i.expires_at) - now)
@@ -2424,7 +2424,7 @@ export const register: Register = on => {
                                 key={`copy-${i.id}`}
                                 label="Copy"
                                 variant="secondary"
-                                onPress={(press: UiPressArgument) => void $.ui.copy({ text: send, surface: press.surface }).then(r => r.isCopied && $.ui.toast('Copied: send it privately, to that one person.'))}
+                                onPress={(press: UiPressArgument) => void $.ui.copy({ text: send, surface: press.surface }).then(r => r.isCopied && $.ui.toast('Copied. Send it privately to one person.'))}
                               />,
                               <Button key={`cancel-${i.id}`} label="Cancel" variant="secondary" dimColor onPress={() => void act($, 'manage_member', { action: 'revoke_invite', invite: i.id, ...ctx }, 'Cancelled: that code no longer works.')} />,
                             ],

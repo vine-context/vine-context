@@ -53,8 +53,8 @@ export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine;
       <VStack gap="sm">
         <Text tone="secondary">
           {first
-            ? "The other people in your contexts see it beside what you record. Keep this one or type your own: you can change it later with the pencil beside your name."
-            : "What the other people in your contexts see beside what you record. It is the same in every context in this browser."}
+            ? "Others see it beside what you record. Keep this one or type your own; you can change it later."
+            : "What others see beside what you record, in every context in this browser."}
         </Text>
         <FieldRow>
           <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" autoFocus={Boolean(onCancel || first)} />
@@ -216,7 +216,7 @@ function ConnectionCard() {
               <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="off" />
             </Grid>
             <Switch label="Reach the relay over TLS" helperText="For a relay that listens on a secure port, usually 5349 or 443." checked={tls} onChange={setTls} />
-            <Switch label="Always use the relay" helperText="Never link directly. Slower, and useful mostly for testing the relay." checked={relayOnly} onChange={setRelayOnly} />
+            <Switch label="Always use the relay" helperText="Never link directly. Slower; mostly for testing the relay." checked={relayOnly} onChange={setRelayOnly} />
             <Text tone="muted">The name and password are kept in this browser and sent only to the relay.</Text>
             <HStack gap="sm" justify="end">
               {turn && (
@@ -233,7 +233,7 @@ function ConnectionCard() {
         {changed && (
           <Alert tone="info" variant="tinted">
             <VStack gap="xs">
-              <Text>Saved. Links already made keep the old setting until the page is loaded again.</Text>
+              <Text>Saved. Existing links keep the old setting until you reload the page.</Text>
               <HStack>
                 <Button variant="secondary" onClick={() => location.reload()}>
                   Reload now
@@ -289,7 +289,7 @@ export function SettingsArea({
           </Button>
         </HStack>
         <Heading level={1}>Settings</Heading>
-        <Text tone="secondary">Set once for this browser. Everything here stays on this computer.</Text>
+        <Text tone="secondary">Everything here stays in this browser.</Text>
       </VStack>
       <Tabs
         listLabel="Settings"
@@ -322,7 +322,7 @@ export function SettingsArea({
                   <Text>Vine Context</Text>
                   <Text tone="secondary">{String(booted.version ?? "")}</Text>
                 </Split>
-                <Text tone="muted">People can compare the key with what they see beside your name, to be sure it is you.</Text>
+                <Text tone="muted">Others can compare this key with the one beside your name to check it's you.</Text>
               </VStack>
             </Card>
             ),

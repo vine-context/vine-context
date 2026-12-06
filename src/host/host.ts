@@ -41,7 +41,7 @@ import { appendNews } from "./news.js";
 import { InviteStore, hostDir, inviteLink, isLive, socketPath } from "./state.js";
 
 /** How long a write stays on this machine, where Undo removes it without trace, before it is sent. */
-export const HOLD_MS = Number(process.env.VINE_HOLD_MS ?? 10_000);
+const HOLD_MS = Number(process.env.VINE_HOLD_MS ?? 10_000);
 
 export interface HostOptions {
   dataDir: string;
@@ -132,11 +132,6 @@ function writeGroup(dataDir: string, graph: string, g: GroupInfo) {
 }
 
 /**
- * Moves a stopped context to a new local name: its store, its host folder
- * (group, change log, invites, peers) and the name in its group file. The name
- * is this machine's label: the id, which the other members know it by, stays.
- */
-/**
  * renameSync, tried again for a few seconds while Windows says the folder is busy: a host that
  * was just stopped can hold its files open until its process has fully exited.
  */
@@ -152,6 +147,11 @@ function renameRetrying(from: string, to: string): void {
   }
 }
 
+/**
+ * Moves a stopped context to a new local name: its store, its host folder
+ * (group, change log, invites, peers) and the name in its group file. The name
+ * is this machine's label: the id, which the other members know it by, stays.
+ */
 export function moveContext(dataDir: string, from: string, to: string): void {
   const graphs = join(dataDir, "graphs");
   const hosts = join(dataDir, "hosts");

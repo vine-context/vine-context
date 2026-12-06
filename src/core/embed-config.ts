@@ -44,7 +44,7 @@ interface ProfilesFile {
   profiles: Record<string, Profile>;
 }
 
-export const KEYCHAIN_SERVICE = "vine-context-embedder";
+const KEYCHAIN_SERVICE = "vine-context-embedder";
 export const KEY_ENV = "VINE_EMBEDDER_API_KEY";
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -209,7 +209,7 @@ function profileBase(p: Profile): string | undefined {
   return p.baseUrl;
 }
 
-export interface Resolved {
+interface Resolved {
   settings: RemoteSettings;
   provider: Provider;
   /** The profile used, if any. */

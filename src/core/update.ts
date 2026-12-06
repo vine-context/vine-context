@@ -35,7 +35,7 @@ async function getJson(url: string, get: typeof fetch): Promise<unknown> {
 }
 
 /** The latest version on npm, or nothing if the registry can't be reached in a few seconds. */
-export async function fetchLatestNpm(get: typeof fetch = fetch): Promise<string | undefined> {
+async function fetchLatestNpm(get: typeof fetch = fetch): Promise<string | undefined> {
   const v = ((await getJson(LATEST_URL, get)) as { version?: unknown } | undefined)?.version;
   return typeof v === "string" && VERSION.test(v) ? v : undefined;
 }
@@ -53,7 +53,7 @@ export async function fetchLatestBundle(platform = `${process.platform}-${proces
 }
 
 /** The latest version this vine could update to, from where it updates. */
-export const fetchLatest = (): Promise<string | undefined> => (bundleHome() ? fetchLatestBundle() : fetchLatestNpm());
+const fetchLatest = (): Promise<string | undefined> => (bundleHome() ? fetchLatestBundle() : fetchLatestNpm());
 
 interface Kept {
   latest?: string;

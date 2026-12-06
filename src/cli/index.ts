@@ -12,7 +12,7 @@ Usage: vine <command> [options]
 Commands:
   setup [--yes] [--agent claude|codex|none] [--turn cloudflare|custom|none] [--json] [--dry-run]
                                       Set this machine up, or repair it: vine, your agents' plugin, your name, checks, TURN, autostart
-  mcp [--context NAME]                Run the MCP server on stdio (a chat keeps the context it chose; a new chat starts with its folder's linked context, else NAME, else none until one is chosen)
+  mcp [--context NAME]                Run the MCP server on stdio (a chat keeps the context it chose; a new one starts with its folder's linked context, else NAME, else none)
   host [--context NAME] [--share] [--idle SECONDS]
                                       Run a context's host in the foreground (--share prints a new join code)
   host stop [--context NAME]          Stop a context's host
@@ -37,7 +37,7 @@ Commands:
   --version                           Print the version
 
 Environment:
-  VINE_USER        Your name in contexts (default: the name you set (update_context, or vine setup), else git's user.name, else your computer account's full name, else your login name, else a made-up one)
+  VINE_USER        Your name in contexts (default: the name you set with vine setup or update_context, else git's user.name, else your computer account's full or login name, else a made-up one)
   VINE_CONTEXT     The context a new chat starts with when its folder has none linked (default: none; the agent asks)
   VINE_CHAT        The chat's id, to remember its context (default: Claude Code's session id)
   VINE_DATA_DIR    Where contexts live (default: ~/.local/share/vine-context)

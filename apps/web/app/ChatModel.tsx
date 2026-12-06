@@ -151,7 +151,7 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
           {
             value: "server",
             label: "Your own model, with a key (recommended)",
-            helperText: "A hosted model such as OpenAI's, or a model server on your computer such as Ollama. It reads and records to the context by itself, and replies far better than a model that fits in a browser tab.",
+            helperText: "A hosted model such as OpenAI's, or a model server on your computer such as Ollama. It uses the context by itself, and replies far better than a model that fits in a browser tab.",
             disabled,
           },
           {
@@ -160,7 +160,7 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
             helperText: `${smallFit.why ? `${smallFit.state === "no" ? "Can't run here" : "May not run here"}: ${smallFit.why} ` : ""}A small model, to try the chat with nothing to sign up for. ${small.download} to download, and about ${small.seconds} seconds a reply. Nothing you say leaves this browser.`,
             disabled: disabled || smallFit.state === "no",
           },
-          { value: "none", label: "No chat", helperText: "Use the forms. Everything chat does can be done from them.", disabled },
+          { value: "none", label: "No chat", helperText: "Use the forms: they do everything chat does.", disabled },
         ]}
       />
       {draft.choice === "server" && (
@@ -181,7 +181,7 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
             <Text as="span" tone="muted">
               <LockIcon />
             </Text>
-            <Text tone="muted">The address and key are kept in this browser only, and the key is sent only to that address. What you say in chat goes to that address too.</Text>
+            <Text tone="muted">The address and key stay in this browser. The key, and what you say in chat, go only to that address.</Text>
           </HStack>
         </VStack>
       )}

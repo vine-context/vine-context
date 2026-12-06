@@ -16,7 +16,6 @@ Back to the [README](../README.md).
 - [What a sync tells you](#what-a-sync-tells-you)
 - [Undo and withdraw](#undo-and-withdraw)
 - [Staying in sync](#staying-in-sync)
-- [TURN and STUN on strict networks](#turn-and-stun-on-strict-networks)
 - [Removing someone](#removing-someone)
 - [The Claude Code panel](#the-claude-code-panel)
 - [Commands](#commands)
@@ -26,51 +25,9 @@ Back to the [README](../README.md).
 
 ## Install
 
-On macOS or Linux, with or without Node, run the installer. It downloads a bundle that carries its own Node, links `~/.local/bin/vine` to it, and then runs `vine setup`:
+The install commands are in the [README's quick start](../README.md#quick-start), and its [seven steps](../README.md#what-setup-does) are listed there. Under each step, setup prints one line per result, starting with a mark: `✓` already fine or set up now, `→` would be done (a dry run), `–` skipped, `!` worth a look, `✗` failed. It explains a step only where there is something to decide or fix, and prints every command before running it.
 
-```bash
-curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
-```
-
-On Windows x64, with or without Node, run the installer in PowerShell. It unpacks the bundle to `%LOCALAPPDATA%\vine-context`, adds its `bin` folder to your user PATH, and then runs `vine setup`:
-
-```powershell
-irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
-```
-
-On any platform with Node 20 or later, run setup straight from npm:
-
-```bash
-npx vine-context setup
-```
-
-Setup goes through seven steps. Under each heading (*Step 2 of 7: Your agents*) it prints one line per result, starting with a mark: `✓` already fine or set up now, `→` would be done (a dry run), `–` skipped, `!` worth a look, `✗` failed. It explains a step only where there is something to decide or fix, and prints every command before running it.
-
-1. **The `vine` command.** Installs it globally with npm if it's missing or older (the plugin runs it). After the installer it is already there, so this step only confirms it.
-2. **Your agents.** Finds Claude Code and Codex, and installs the plugin for each one that doesn't have it.
-3. **Your name.** Confirms the name others see (your git name, by default).
-4. **This machine.** Runs the `vine doctor` checks, and lists only the ones that need a look.
-5. **Your network.** Decides, without asking, whether it looks like it needs TURN (see [Do I need a TURN server?](#do-i-need-a-turn-server)).
-6. **A TURN server.** Offers *Set up Cloudflare TURN* (the default when the network needs it), *my own TURN server*, or *skip*.
-7. **Syncing after a restart.** On macOS, offers to run `vine up` at login, so contexts sync after a restart.
-
-It ends with three sections:
-
-- **Summary:** how many steps were already fine, set up, skipped or failed, with the ones that need attention repeated.
-- **What to do next:** restart your agent, start a context, invite someone.
-- **Using another agent:** the entry to paste into the MCP settings of any agent other than Claude Code and Codex, with the full path to `vine` ([other MCP agents](#other-mcp-agents)).
-
-Run it again at any time: each step checks what's there first, and only fixes what's missing or broken.
-
-| Option | What it does |
-|---|---|
-| `--yes` | Takes the default answer to every question. Secrets are still typed, unseen. |
-| `--agent claude\|codex\|none` | Which agents get the plugin (comma-separated). Default: the ones found. |
-| `--turn cloudflare\|custom\|none` | The TURN choice, instead of asking. |
-| `--json` | Prints each step's result as JSON on stdout; the rest goes to stderr. |
-| `--dry-run` | Runs the read-only checks only, and prints every command, API call and keychain write it would make. |
-
-Once `vine` is installed, `vine setup` is the same command.
+Run it again at any time: it only fixes what's missing or broken. Its options are under [Settings](#settings). Once `vine` is installed, `vine setup` is the same command.
 
 ### The installer
 
@@ -221,11 +178,7 @@ git clone https://github.com/vine-context/vine-context && cd vine-context
 npm install && npm run build && npm link
 ```
 
-`npm link` installs the `vine` command from your clone.
-
-**Versions.** A pull request does not bump the version. If it changes anything that ships (`plugin/`, `src/`, `apps/` except `apps/web`, `models/`), it adds a notes file instead: `changes/<name>.md`, holding the `### Heading` and text for the changelog ([changes/README.md](../changes/README.md)). Each pull request has its own file, so two of them never edit the same lines. `npm run versions:check` fails a branch that changes shipped code and adds no notes file, and CI runs it. Agents update an installed plugin only when its version changes, so the notes are also what says a release is due: when they reach `main`, the *version* workflow bumps the version there. A note asks for a patch release unless it starts with `bump: minor` or `bump: major` between two `---` lines; the bump is the largest any note asks for. The bump is `npm version`, which makes one commit: the version moves everywhere (`package.json`, the lock file, both plugin manifests and the version the plugin passes to `vine mcp`), the notes become that version's dated section at the top of `CHANGELOG.md`, in file-name order, and the notes files are deleted. To make it by hand, run `npm run release:bump` on a branch and open a pull request. The plugin and the `vine` command it runs are installed separately: if they are different versions, the agent is told on its first tool call and `vine doctor` says which to update. The sync protocol number (the `v` in the handshake) is a different thing: it changes only when older machines could no longer sync. The embedder packages have a version of their own, the one pinned in `optionalDependencies`: `npm version` leaves it alone, and `npm run pack:embedder` stamps the package with it. To release a new embedder, change the five pins and run `npm install`, in a pull request: the next release builds and publishes the packages npm lacks, and tags the commit `embedder-v1.2.3`. `npm run versions:check` also fails if anything the embedder packages are built from (`native/embedder`, `scripts/build-embedder.mjs`, `scripts/pack-embedder.mjs`) changed since that tag while a pin still has its version, so a changed embedder can't be left unpublished.
-
-**Releasing.** A release publishes the version `main` carries. When a merged pull request brings notes files to `main`, the *version* workflow makes the bump commit and pushes it to `main`, and that push starts the *release* workflow, because `package.json` changed and the version has no tag yet. Nobody approves either run: the pull requests that added the notes are the approval, and the `npm` environment the release publishes from can be used only from `main`. The version workflow pushes with a deploy key, the secret `RELEASE_DEPLOY_KEY`: a push made with a run's own token starts no workflow, and the key must be in the bypass list of `main`'s ruleset to push there. Without the secret it changes nothing and its summary says notes are waiting; then make the bump by hand, with `npm run release:bump` in a pull request, and merging that starts the release. It never makes the tag. One run does all of it, in an order that keeps a half-made release from being seen: it runs the checks again, builds the standalone bundle for each platform and installs it where there is no Node, attaches the bundles, `install.sh` and `install.ps1` to a draft GitHub release, publishes `vine-context` to npm, and only then publishes the release, which makes the tag (`v1.2.3`) and moves *latest*, where the installer downloads from. It ends by installing both ways: from npm, and with the installer on a PATH that holds no Node. Once the release is public, a job of its own runs `install.ps1` on Windows the same way; it holds nothing back, and says so when the release doesn't install there. It stops, and says why, if the version is already tagged, isn't newer than npm's latest, has no changelog section, or notes files are still in `changes/` (the bump was made without gathering them). To start it by hand: on GitHub, *Actions*, *release*, *Run workflow*, on `main`; tick *Dry run* to check, pack and bundle everything without publishing or tagging. If a run is cut short, run it again by hand: it carries on from what is already done. npm takes the publish through [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no token is stored: on npmjs.com the package names this repository, `release.yml` and the `npm` environment as its trusted publisher. The embedder packages are released by the same run, and only when their pin moved: for each pinned version npm lacks, it builds the package on its platform and publishes it before `vine-context`. Each of the five embedder packages names the same trusted publisher on npmjs.com. Before it publishes anything, and in a dry run on `main` too, the run asks npm whether it trusts the workflow for `vine-context` and for each embedder package, and stops with the names of those it refuses. A package the run would not publish (npm has its version already) only gets a warning in a release; in a dry run it fails, so a dry run on `main` is how to test all six.
+`npm link` installs the `vine` command from your clone. Versions and releases are in [RELEASING.md](RELEASING.md).
 
 ## Do I need a TURN server?
 
@@ -248,6 +201,22 @@ Probably not. Here is how two machines connect, and where TURN comes in.
 - **Create the key yourself** in the dashboard (Realtime → TURN Server), and type its id and secret, unseen.
 
 The key's secret is kept only in the macOS Keychain, or the Linux secret service. It never goes in a file, a command line, a log or the output. When a connection needs TURN, the host uses the key to get short-lived credentials (12 hours) from Cloudflare. It keeps them in memory, and fetches new ones on the next connection once they're within an hour of expiry. The key never leaves your machine. On a machine with no keychain, `--store env` keeps nothing and reads `VINE_CLOUDFLARE_TURN_SECRET`; create the key yourself for that.
+
+**Commands.**
+
+- `vine turn set --provider cloudflare` sets up Cloudflare Realtime TURN with a key on your account (`--key-id ID` to paste a key you made, or `--account ID` to have Vine create one with an API token). `vine turn show` names the provider and says until when the current credentials are valid.
+- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached.
+- `vine turn show`, `vine turn test` and `vine turn clear` show, check and remove it; `vine doctor` checks it too.
+- It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the contexts panel’s *Settings* tab (under *Connection*) say which links are direct and which are relayed.
+- An agent can set the server and username (`turn_server`) but never takes the password: it's read from `VINE_TURN_PASSWORD`, or you run `vine turn set` yourself.
+
+**STUN servers.** To find a route between two machines, Vine asks public STUN servers for each machine's public address: by default `stun.l.google.com:19302` and `stun.cloudflare.com:3478`. Those servers see your public IP address, nothing else. To use your own, or none, set `VINE_ICE` where vine runs (for Claude Code, in the environment it starts with), then stop each running context's host (`vine host stop --context NAME`) so it picks it up:
+
+- `VINE_ICE=stun:stun.example.org:3478` uses only your STUN server.
+- `VINE_ICE=stun:stun.example.org:3478,turn:user:pass@turn.example.org:3478` adds a TURN server too. `VINE_ICE` replaces both the default STUN servers and the `vine turn` setting, so a TURN server goes in the same list, with its password.
+- `VINE_ICE=` (set but empty) uses no servers: machines connect only when they can reach each other directly, such as on the same network.
+
+`vine turn show` says when `VINE_ICE` is in effect. There's no stored STUN setting: `vine turn set` only adds a TURN server alongside the default STUN servers.
 
 ## Where the views show
 
@@ -288,12 +257,14 @@ Each code is for one person's machine.
 A chat usually uses one context, and keeps it when you reopen the chat. The choice is remembered on your machine under the chat's id (Claude Code's session id, or `VINE_CHAT`), with nothing written into your project.
 
 - *"Use the incident-42 context"* (`use_context`) sets or switches it. A new name starts a new context.
-- **A new context saves all claims and questions.** Your agent records every decision, fact and open question from the chat, whatever the subject. The other choice is to save only claims and questions about a topic: *"start a context called incident-42, only for the checkout slowdown"*. Either can be changed later: *"keep this context to the checkout slowdown"*, or *"save everything in this context"* (`update_context`, or ✎ in the panel, where the two choices are *Save all claims and questions* and *Save only claims and questions about the topic*, with a *Topic* field). The topic syncs to every member, so their agents follow it too.
+- **A new context saves all claims and questions** from the chat, whatever the subject. To keep it to one topic: *"start a context called incident-42, only for the checkout slowdown"*.
+- **Change it later** with *"keep this context to the checkout slowdown"* or *"save everything in this context"* (`update_context`, or ✎ in the panel). The topic syncs to every member, so their agents follow it too.
 - *"Also use the infra context"* (`use_context` with mode `add`) adds another, and mode `remove` takes one out. With several, reads search them all, and the agent puts each write in the one whose topic fits.
 - No context is chosen for you. A new chat has no context until you choose, so the agent asks before its first write.
 - Pin contexts to a folder (`link_folder`; the 📌 on each context in the panel): new chats started in that folder, or below it, start with the pinned ones. That is kept on your machine too.
 - *"Delete the old-draft context"* (`delete_context`) deletes this machine's copy for good, after you confirm it by name; other members keep theirs. In the panel it's under a context's **Settings**.
-- *"Rename the incident-42 context to checkout-slowdown"* (`update_context` with `rename_to`) changes this machine's name for it; other members keep their own name for it. A context's **Settings** in the panel (the same whether it's on for the chat or not) changes its name and what it saves, invites people and takes it offline.
+- *"Rename the incident-42 context to checkout-slowdown"* (`update_context` with `rename_to`) changes this machine's name for it; other members keep their own name for it.
+- A context's **Settings** in the panel changes its name and what it saves, invites people and takes it offline.
 
 ## Questions have threads
 
@@ -324,25 +295,6 @@ After that it can only be *withdrawn*, which keeps it in everyone's history.
 - Sharing is on by default and survives restarts. *"Stop sharing"* takes a context offline until you share again. Your copy keeps working.
 - Each context's host runs while an agent uses it. To keep contexts syncing without an agent open, and after a reboot, run `vine autostart on` (macOS only for now).
 - `vine status --context <name>` shows the members, the live links to them, and whether the signalling relays are reachable.
-- If two machines can't reach each other directly (some networks block it), set a TURN server: see [Strict networks](#turn-and-stun-on-strict-networks).
-
-## TURN and STUN on strict networks
-
-If two machines can't reach each other directly (some networks block it), one of them sets a TURN server, which then carries that pair's connection. There's none by default, and Vine ships no shared one: it's Cloudflare's on your own account, or a server you run. See [Do I need a TURN server?](#do-i-need-a-turn-server).
-
-- `vine turn set --provider cloudflare` sets up Cloudflare Realtime TURN with a key on your account (`--key-id ID` to paste a key you made, or `--account ID` to have Vine create one with an API token). `vine turn show` names the provider and says until when the current credentials are valid.
-- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached.
-- `vine turn show`, `vine turn test` and `vine turn clear` show, check and remove it; `vine doctor` checks it too.
-- It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the contexts panel’s *Settings* tab (under *Connection*) say which links are direct and which are relayed.
-- An agent can set the server and username (`turn_server`) but never takes the password: it's read from `VINE_TURN_PASSWORD`, or you run `vine turn set` yourself.
-
-**STUN servers.** To find a route between two machines, Vine asks public STUN servers for each machine's public address: by default `stun.l.google.com:19302` and `stun.cloudflare.com:3478`. Those servers see your public IP address, nothing else. To use your own, or none, set `VINE_ICE` where vine runs (for Claude Code, in the environment it starts with), then stop each running context's host (`vine host stop --context NAME`) so it picks it up:
-
-- `VINE_ICE=stun:stun.example.org:3478` uses only your STUN server.
-- `VINE_ICE=stun:stun.example.org:3478,turn:user:pass@turn.example.org:3478` adds a TURN server too. `VINE_ICE` replaces both the default STUN servers and the `vine turn` setting, so a TURN server goes in the same list, with its password.
-- `VINE_ICE=` (set but empty) uses no servers: machines connect only when they can reach each other directly, such as on the same network.
-
-`vine turn show` says when `VINE_ICE` is in effect. There's no stored STUN setting: `vine turn set` only adds a TURN server alongside the default STUN servers.
 
 ## Removing someone
 
@@ -385,7 +337,8 @@ The panel never writes a claim or question itself: your agent does, from what yo
 | `vine doctor` | Check Node, Relate, WebRTC, the model, the data directory, the network (does it need TURN?) and the TURN server |
 | `vine status --context <name>` | Members, live links and relay reachability for one context |
 | `vine whoami` | Your name and key |
-| `vine turn set \| show \| test \| clear` | Set (`--provider cloudflare`, or a server of your own), show, check or remove a TURN server ([strict networks](#turn-and-stun-on-strict-networks)) |
+| `vine turn set \| show \| test \| clear` | Set (`--provider cloudflare`, or a server of your own), show, check or remove a TURN server ([strict networks](#do-i-need-a-turn-server)) |
+| `vine embedder add \| use \| show \| test \| remove` | Choose how search turns text into vectors: the model on this machine, or an embedding service ([Settings](#settings)) |
 | `vine autostart on` | Keep contexts syncing after login (macOS) |
 
 Every option and environment variable, with its default, is under [Settings](#settings).

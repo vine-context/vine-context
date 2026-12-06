@@ -42,9 +42,8 @@ tools:
     view: receipt
     undo: { tool: withdraw }
     description: >-
-      Record one statement you or the person believe is true. Use it in the
-      course of ordinary work, without being asked: when the chat reaches a
-      decision, establishes a fact or settles how something works, and it fits
+      Record one statement you or the person believe is true. Use it during
+      ordinary work, without being asked: when the chat reaches a decision, establishes a fact or settles how something works, and it fits
       what the context is for. Link it to the claims it supports, contradicts or
       replaces and the questions it answers; to correct an earlier claim, use
       replaces rather than withdrawing it.
@@ -83,8 +82,8 @@ tools:
     view: receipt
     undo: { tool: withdraw }
     description: >-
-      Record something the group needs to find out. Use it in the course of
-      ordinary work, without being asked: when the chat leaves a question open
+      Record something the group needs to find out. Use it during ordinary
+      work, without being asked: when the chat leaves a question open
       that someone else in the context may be able to answer. Link it to the claims or
       questions it is about. It stays open until a current claim answers it
       (add_claim with answers, or link with ANSWERS). Search first: the question
@@ -178,8 +177,8 @@ tools:
     title: Search
     kind: read
     description: >-
-      Find claims and questions related to a text, by hybrid search (meaning
-      plus keywords): current claims, and questions with whether they are
+      Find claims and questions related to a text, by meaning and keywords:
+      current claims, and questions with whether they are
       answered. Search before adding, to avoid duplicates and to find what to
       link to.
     input:
@@ -418,9 +417,8 @@ tools:
     title: What if a claim were withdrawn
     kind: read
     description: >-
-      Try withdrawing a current claim without doing it: the graph is changed
-      inside a transaction, read, and rolled back. Says which questions would
-      reopen, which claims it replaced would become current again, which
+      Try withdrawing a current claim without doing it. Says which questions
+      would reopen, which claims it replaced would become current again, which
       conflicts would go away, and which claims would lose its support (with the
       support each has left). Nothing is recorded and no one else sees it.
     input:

@@ -2,7 +2,7 @@
 // and that other members' news reaches the agent once, whether the hook or the
 // MCP server gets there first.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

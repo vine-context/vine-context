@@ -306,7 +306,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
         <EmptyState
           icon={<ChatIcon />}
           title="Chat is off"
-          body="Everything chat does can be done from the Claims and Questions panel. To talk with your context in plain words, add your own model's address and key, which stay in this browser, or use a small model that runs here."
+          body="The Claims and Questions panel does everything chat does. To talk with your context in plain words, add your own model's address and key, or use a small model that runs here."
           action={
             <Button variant="primary" onClick={onModel}>
               <KeyIcon /> Choose a chat model

@@ -25,7 +25,7 @@ import { bundleHome, installer } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
 import type { Prompter } from "./prompt.js";
 
-export type Agent = "claude" | "codex";
+type Agent = "claude" | "codex";
 type TurnChoice = "cloudflare" | "custom" | "none";
 
 export interface SetupOptions {
@@ -47,7 +47,7 @@ interface StepResult {
   commands?: string[];
 }
 
-export interface RunResult {
+interface RunResult {
   status: number | null;
   stdout: string;
 }
@@ -454,7 +454,6 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   return { steps, exitCode: failed ? 1 : 0 };
 }
 
-/** Real dependencies. */
 async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
   const [{ defaultDataDir }, identity, ice, { existsSync }, { homedir }, { join, delimiter }] = await Promise.all([
     import("../core/graph.js"),

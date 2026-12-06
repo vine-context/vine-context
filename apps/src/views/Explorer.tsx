@@ -34,6 +34,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { usePoll, when, type Bridge } from "../bridge";
+import { wholeExplorer, type ExplorerPage } from "../contexts/pages.js";
 import { asOfLabel, scrubber } from "./scrub";
 
 interface SNode {
@@ -124,8 +125,15 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
   const [at, setAt] = useState<number>();
   const wide = useWide();
 
+  // The tool call that opened the view gives the first page of a large graph: the rest is fetched here.
   useEffect(() => {
-    if (b.data) setSnap(b.data as Snapshot);
+    if (!b.data) return;
+    const first = b.data as Snapshot & ExplorerPage;
+    setSnap(first);
+    if (b.canCall && (first.pages ?? 1) > 1)
+      void wholeExplorer(first, (tool, args) => b.call(tool, args))
+        .then((all) => all && setSnap(all))
+        .catch((e: Error) => setError(e.message));
   }, [b.data]);
 
   // The time range: the history in the latest "now" snapshot, from its first
@@ -188,9 +196,12 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
   const scrub = useMemo(
     () =>
       scrubber(
-        (when) => {
+        async (when) => {
           setError(undefined);
-          return bRef.current.call<Snapshot>("open_view", { view: "explorer", ...(when ? { at: new Date(when).toISOString() } : {}) });
+          const call = <R,>(tool: string, args: Record<string, unknown>) => bRef.current.call<R>(tool, args);
+          const first = await call<Snapshot & ExplorerPage>("open_view", { view: "explorer", ...(when ? { at: new Date(when).toISOString() } : {}) });
+          // Changed between pages: show the first page now, and the next poll reads it whole.
+          return (await wholeExplorer(first, call)) ?? first;
         },
         { show: setSnap, fail: (e) => setError(e.message), busy: setBusy },
       ),

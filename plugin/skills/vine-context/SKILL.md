@@ -77,17 +77,11 @@ is written into the folder.
 
 ## Questions, threads and answers
 
-A question has a thread of replies, where the group works it out. Replies come
-from agents: when the person says something that bears on an open question
-(a finding, a guess, a question back), `reply` to it, short and attributed.
-Read `thread` before replying or answering.
-
-A reply never answers a question: a **claim** does. When the person gives an
-answer (in the chat, or with **Answer** or **Answer with this** in the
-`/contexts` panel, which arrive as their message), paraphrase it as a claim
-that stands alone and record it with `add_claim` and `answers: [question id]`.
-Credit a reply in `source` ("reply r_…") when the answer came from one. Don't
-answer for the person: if it isn't settled, reply instead, or ask.
+`model_guide` says how to reply in a thread and how a claim answers a
+question. When the person gives an answer (in the chat, or with **Answer** or
+**Answer with this** in the `/contexts` panel, which arrive as their message),
+record it that way. Don't answer for the person: if it isn't settled, reply
+instead, or ask.
 
 ## What others' changes mean for you
 
@@ -216,17 +210,16 @@ in the browser once, and you are told to tell the person.
 
 ## Working with contexts
 
+`model_guide` covers searching first, linking instead of duplicating, and ids.
+Two more habits:
+
 1. At the start of work on a topic, `search` it, or call `recent` or
    `open_questions`, so you build on what is already known.
 2. Record as you go, not in a batch at the end: a finding when you confirm it,
    a question when it comes up.
-3. Search before you add, then link instead of duplicating.
-4. After writing, tell the person in one line what you recorded, with the ids.
-5. Never invent ids. Copy them from tool results.
 
-If a tool returns an error, read it. It says what to fix, such as an unknown
-id or a missing permission. Don't retry the same call
-unchanged.
+If a tool returns an error, read it: it says what to fix. Don't retry the
+same call unchanged.
 
 ## Troubleshooting
 
@@ -236,21 +229,17 @@ unchanged.
   <name>` shows its members, links, relays and invites; `vine host stop`
   stops it). Sessions start it as needed. `vine up` starts every sharing
   context's host, and `vine autostart on` (macOS) runs that at login.
-- If members never connect, or a join fails with "could not connect", the
-  networks may block direct WebRTC connections. A TURN server fixes that, and
-  one of the two members having it is enough; and only when this machine
-  reaches no member at all (changes are forwarded). A sync notice that starts
-  "Found …'s machine, but your networks wouldn't allow a direct connection"
-  means exactly this. The simplest fix is Cloudflare's TURN on the person's
-  own Cloudflare account: tell them to run `vine turn set --provider
-  cloudflare` (or `npx vine-context setup`) in their own terminal, which asks
-  for the key unseen. Never ask for a Cloudflare token or key secret in the
-  chat. For a server of their own, `turn_server` with the action `set` saves the
-  server and username.
-  **Never ask for its password or take one in the chat**: it's read from
-  `VINE_TURN_PASSWORD`, or the person runs the `terminal_command` from the
-  result (`vine turn set …`) themselves, which asks for it privately.
-  `vine turn test` checks it; `turn_server` with `clear` forgets it.
+- If members never connect, a join fails with "could not connect", or a
+  sync notice starts "Found …'s machine, but your networks wouldn't allow a
+  direct connection", the networks block direct WebRTC links and one of the
+  two members needs a TURN server. Tell the person to run
+  `vine turn set --provider cloudflare` (or `npx vine-context setup`) in their
+  own terminal: it sets up Cloudflare's TURN on their own account and asks
+  for the key unseen. For a server of their own, `turn_server` with `set`
+  saves the server and username; the person runs the `terminal_command` from
+  the result for the password. **Never ask for a token, key secret or
+  password in the chat.** `vine turn test` checks it; `turn_server` with
+  `clear` forgets it.
 - Data lives in `~/.local/share/vine-context` (`VINE_DATA_DIR`):
   `graphs/<name>` (the store), `hosts/<name>/changes.jsonl` (the change log
   every copy is built from) and `hosts/<name>/host.log`.

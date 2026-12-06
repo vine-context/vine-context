@@ -165,7 +165,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
         <form onSubmit={run("join", () => onJoin(code.trim()))}>
           <VStack gap="sm">
             <Heading level={2}>Join with a code</Heading>
-            <TextField label="Join code" helperText="Someone in the context sends you one. It starts vine1_ and their Vine Context has to be open to answer it." value={code} onChange={(e) => setCode(e.target.value)} fullWidth autoComplete="off" />
+            <TextField label="Join code" helperText="It starts vine1_. Their Vine Context must be open to answer it." value={code} onChange={(e) => setCode(e.target.value)} fullWidth autoComplete="off" />
             <HStack justify="end">
               <Button type="submit" variant="primary" pending={busy === "join"} disabled={!code.trim() || !!busy}>
                 Join
@@ -234,7 +234,7 @@ function App() {
   /** The context whose chat list has been read: the chat waits for it, so it opens on the right one. */
   const [chatsOf, setChatsOf] = useState<string>();
   const askChat = (text: string) => {
-    if (settings.chat.kind === "none") return void (setNotice("Chat is off, so there is no assistant to ask. Choose a chat model, or settle it by adding the claim that is right."), setDialog("model"));
+    if (settings.chat.kind === "none") return void (setNotice("Chat is off. Choose a chat model, or settle it by adding the claim that is right."), setDialog("model"));
     setDrawer(undefined);
     setLayout((l) => (l.graph ? { ...l, graph: false } : l));
     setAsk(text);
@@ -335,7 +335,7 @@ function App() {
   useEffect(() => {
     void refresh().catch((e) => setNotice(String(e?.message ?? e)));
     return vine.on((e) => {
-      if (e.event === "recovering") setNotice("This context's store had a problem and is being rebuilt from its history. Nothing is lost.");
+      if (e.event === "recovering") setNotice("Rebuilding this context's store from its history. Nothing is lost.");
       if (e.event === "recovered") setNotice(undefined);
       // Someone used a join code from this browser and the two couldn't connect. Gone once anyone gets in.
       if (e.event === "join_blocked" && e.data.context === context) setBlockedJoin(String(e.data.invite?.label ?? ""));
@@ -521,7 +521,7 @@ function App() {
             <Text>
               {turnOf(readIce())
                 ? "Neither a direct link nor this browser's relay got through to them. Check the relay in Settings. The code still works."
-                : "The networks between you block direct links, so they aren't in yet. A relay passes the traffic along, and only one of you needs one. The code still works: they can try again once a relay is set."}
+                : "Your networks block direct links, so they aren't in yet. A relay gets through, and only one of you needs one. The code still works once a relay is set."}
             </Text>
             <Button variant="secondary" onClick={() => setInSettings("connection")}>
               <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
@@ -536,7 +536,7 @@ function App() {
             <Text>
               {turnOf(readIce())
                 ? "Neither a direct link nor this browser's relay got through. Check the relay in Settings."
-                : "The networks between you block direct links. A relay passes the traffic along, and only one of you needs one. Nothing is lost meanwhile: changes are sent when a link is made."}
+                : "Your networks block direct links. A relay gets through, and only one of you needs one. Nothing is lost: changes are sent once you link."}
             </Text>
             <Button variant="secondary" onClick={() => setInSettings("connection")}>
               <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
@@ -775,7 +775,7 @@ function FirstChoice() {
             <Card variant="outlined">
               <VStack gap="sm">
                 <Heading level={3}>Start fresh</Heading>
-                <Text tone="secondary">An empty start of your own: choose a name and what to download, then start a context or join one with a code someone sent you.</Text>
+                <Text tone="secondary">Choose a name and what to download, then start a context or join one with a code.</Text>
                 <HStack justify="end">
                   <Button variant="secondary" onClick={() => choose(false)}>
                     Start fresh

@@ -155,7 +155,7 @@ export function AboutCard({ vine, context, description, admin, onChanged }: { vi
       <VStack gap="md">
         <VStack gap="xs">
           <Heading level={2}>About {context}</Heading>
-          <Text tone="secondary">What this context is for. Every member sees it, and their agents keep to it: with none, it saves all claims and questions.</Text>
+          <Text tone="secondary">What this context is for. Every member's agent keeps to it; with none, it saves all claims and questions.</Text>
         </VStack>
         {editing ? (
           <form onSubmit={save}>
@@ -182,7 +182,7 @@ export function AboutCard({ vine, context, description, admin, onChanged }: { vi
             )}
           </Split>
         )}
-        {!admin && <Text tone="muted">Only an admin of this context can change it.</Text>}
+        {!admin && <Text tone="muted">Only an admin can change it.</Text>}
       </VStack>
     </Card>
   );

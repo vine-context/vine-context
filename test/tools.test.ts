@@ -405,7 +405,7 @@ describe("open_view: the contexts panel, the console, the explorer, or a browser
     await expect(me.call("open_view", { view: "receipt" })).rejects.toThrow();
     // No browser page in this session: the option isn't offered.
     const tool = (await me.tools()).find((t) => t.name === "open_view")!;
-    expect(Object.keys(tool.inputSchema.properties!).sort()).toEqual(["at", "context", "limit", "view"]);
+    expect(Object.keys(tool.inputSchema.properties!).sort()).toEqual(["at", "context", "limit", "page", "view"]);
   });
 
   it("with no context yet, the panel says how to choose one", async () => {

@@ -169,7 +169,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
           />
           <Switch
             label="Rerank results"
-            helperText="A second small model, 5 MB, reads the question against each of the first twenty results and puts the best first. In tests on a real context the right claim came first 14 times of 20 with it, against 10 without. A search takes about a fifth of a second longer."
+            helperText="A second small model, 5 MB, puts the best of the first twenty results first. In tests it found the right claim first 14 times in 20, against 10 without. Each search takes about 0.2 seconds longer."
             checked={meaning && rerank}
             onChange={setRerank}
             disabled={running || !meaning}
@@ -246,7 +246,7 @@ function InstallCard({ way, onInstall }: { way: "prompt" | "ios" | "safari-mac";
         ) : (
           <>
             <Text>{way === "ios" ? "Tap Share, then Add to Home Screen, and open Vine Context from there." : "In Safari's menu bar choose File, then Add to Dock, and open Vine Context from the Dock."}</Text>
-            <Text tone="muted">The app keeps its own storage, apart from this tab: set it up there, and contexts made here stay here.</Text>
+            <Text tone="muted">The app has its own storage: set it up there. Contexts made in this tab stay here.</Text>
           </>
         )}
       </VStack>

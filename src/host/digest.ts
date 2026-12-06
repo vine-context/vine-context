@@ -34,7 +34,7 @@ const q = (s: string, n = 90) => `"${s.length > n ? `${s.slice(0, n - 1)}…` : 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /** Shared content words, as a share of the shorter text's: a rough "about the same thing" for the offline embedder. */
-export function overlap(a: string, b: string): number {
+function overlap(a: string, b: string): number {
   const x = new Set(contentWords(a).filter((w) => w.length > 2));
   const y = new Set(contentWords(b).filter((w) => w.length > 2));
   if (!x.size || !y.size) return 0;

@@ -24,8 +24,6 @@ import { parseCode } from "../p2p/link.js";
 import { memorySignaller, type SignalFactory } from "../p2p/signal.js";
 import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, NAMES, playScenario, STEPS, STORY_CREATED, STORY_JOINED, StoryClock, storyTime, type Name, type Step } from "./scenario.js";
 
-export { NAMES, type Name };
-
 /** What each member's install says about itself, as the contexts panel shows it. All four run on this machine. */
 const ABOUT = Object.fromEntries(CAST.map((c) => [c.name, { agent: c.agent, platform: `${process.platform} ${process.arch}` }])) as Record<Name, { agent: string; platform: string }>;
 const DIR = Object.fromEntries(CAST.map((c) => [c.name, c.dir])) as Record<Name, string>;

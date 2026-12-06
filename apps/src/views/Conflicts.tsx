@@ -104,7 +104,7 @@ export function Conflicts({ b }: { b: Bridge }) {
             Refresh
           </Button>
         </Split>
-        {rows.length === 0 && <Text tone="muted">Nothing contradicts anything else right now.</Text>}
+        {rows.length === 0 && <Text tone="muted">No claims contradict each other.</Text>}
         {rows.map((row, i) => {
           const { a, b: c, details } = split(row);
           return (

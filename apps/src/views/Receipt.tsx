@@ -69,7 +69,7 @@ export function Receipt({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
     }
   };
   const undo = () => run("withdraw", { id: change, undo_only: true }, "Taken back. It never left this machine.");
-  const withdraw = () => run("withdraw", { id: item }, "Withdrawn. The other members have it, so it stays in the graph's history.");
+  const withdraw = () => run("withdraw", { id: item }, "Withdrawn. It stays in the history.");
 
   return (
     <Presentation register="compact">
@@ -88,14 +88,14 @@ export function Receipt({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
               )}
             </HStack>
             {!undone && held && (
-              <Tooltip content="It is still only on this machine: Undo removes it without trace">
+              <Tooltip content="Still only on this machine: Undo removes it without trace">
                 <Button variant="secondary" disabled={busy} onClick={undo}>
                   Undo ({left}s)
                 </Button>
               </Tooltip>
             )}
             {!undone && canWithdraw && (
-              <Tooltip content="Already sent to the other members: withdrawing keeps it in the history">
+              <Tooltip content="Already sent: withdrawing keeps it in the history">
                 <Button variant="secondary" disabled={busy} onClick={withdraw}>
                   Withdraw
                 </Button>

@@ -33,7 +33,7 @@ function Console({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
   return (
     <VStack gap="md">
       <Connection b={b} initial={isConnection(b.data) ? b.data : undefined} />
-      <Text tone="muted">For people, roles and join codes, ask your agent to open the contexts panel.</Text>
+      <Text tone="muted">For people and join codes, ask your agent to open the contexts panel.</Text>
     </VStack>
   );
 }

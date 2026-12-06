@@ -345,7 +345,7 @@ What keeps the mesh connected, and makes a failure visible:
   reboot doesn't take a member offline until someone opens an agent.
   Elsewhere it has to be added to the login scripts by hand.
 - `status` gives each relay's and each member link's state (and
-  whether a link is direct or relayed); the contexts panel’s Settings tab shows
+  whether a link is direct or relayed); the contexts panel's Settings tab shows
   which relays are connected and who is linked, so a silent failure is visible.
 - Tests cover a machine that goes silent without closing anything, as
   after a sleep: a relay in `test/nostr.test.ts`, a member link in

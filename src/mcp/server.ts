@@ -117,7 +117,6 @@ interface SessionOptions {
   ice: IceSource;
   /** How long join_context waits for the person who made the code to answer. */
   joinWaitMs?: number;
-  /** Where contexts live. */
   dataDir?: string;
   /** The chat's id (Claude Code's session id): its contexts are remembered under it. Without one, the choice lasts this session. */
   chat?: string;
@@ -138,7 +137,7 @@ const contextArg = z.string().regex(GRAPH_RE).optional();
 export const SNAPSHOT_PAGE_CHARS = 20_000;
 
 /** One page of a snapshot, as `recent` gives it with `snapshot_page`. */
-export type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schema"]; page: number; pages: number; stamp: string };
+type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schema"]; page: number; pages: number; stamp: string };
 
 /**
  * One page of a snapshot, for a host that caps the size of a tool's result
@@ -148,7 +147,7 @@ export type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schem
  * caller can tell pages of two different snapshots apart, and skip fetching
  * the rest when it already holds that one. The schema is on page 0 only.
  */
-export function snapshotPage(snap: Snapshot, page: number, budget = SNAPSHOT_PAGE_CHARS): SnapshotPage {
+function snapshotPage(snap: Snapshot, page: number, budget = SNAPSHOT_PAGE_CHARS): SnapshotPage {
   const pages: { nodes: Snapshot["nodes"]; edges: Snapshot["edges"] }[] = [{ nodes: [], edges: [] }];
   let used = 0;
   const put = (size: number) => {
@@ -1209,7 +1208,7 @@ export class Session {
       {
         title: "Choose this chat's contexts",
         description:
-          "Make a context on this machine (context_info lists your_contexts) this chat's context, replacing the ones it had; the chat keeps it when reopened. " +
+          "Switch this chat to a context on this machine (context_info lists your_contexts), replacing the ones it had; the chat keeps it when reopened. " +
           "A name that isn't here yet starts a new context of your own. It saves all claims and questions by default; only if the person wants it kept to a topic, pass the topic as `description`. " +
           "Mode `add` uses it alongside the chat's others (most chats need one). Mode `remove` takes it out of the chat (without a name, all of them); nothing is deleted.",
         inputSchema: {
@@ -1350,13 +1349,14 @@ export class Session {
           view: z.enum(OPEN_VIEWS).default("contexts"),
           at: z.string().meta({ format: "date-time" }).optional().describe("Explorer: ISO 8601, default now"),
           limit: z.number().int().min(1).max(1000).optional().describe("Explorer: most recent items (default 200)"),
+          page: z.number().int().min(0).optional().describe("Explorer: a later page of its picture, which the view asks for itself"),
           ...(this.o.browserView ? { browser: z.boolean().optional() } : {}),
           context: which,
         },
         annotations: ro,
         _meta: uiMeta("view", { beside: true }),
       },
-      run(async (a: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }) => {
+      run(async (a: { view?: OpenView; at?: string; limit?: number; page?: number; browser?: boolean; context?: string }) => {
         const out = await show(a);
         // An agent that can't show the view in the chat: the person gets it in a browser tab, without asking.
         if (a.browser !== undefined || out.isError || this.showsViews() || (!this.o.openUrl && !atAScreen())) return out;
@@ -1367,7 +1367,7 @@ export class Session {
     );
 
     /** What open_view answers: the view's data, or with `browser` the link to the browser page. */
-    const show = async ({ view = "contexts", at, limit, browser, context }: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }): Promise<Content> => {
+    const show = async ({ view = "contexts", at, limit, page, browser, context }: { view?: OpenView; at?: string; limit?: number; page?: number; browser?: boolean; context?: string }): Promise<Content> => {
         if (browser && this.o.browserView) {
           const url = viewUrl(await this.o.browserView(), view);
           const opened = (this.o.openUrl ?? openInBrowser)(url);
@@ -1391,6 +1391,9 @@ export class Session {
           }
           const c = await this.target(context);
           const snap = await this.request<Snapshot>("snapshot", { ...(at ? { at } : {}), limit: limit ?? 200 }, c.name);
+          // One page at a time: a host may refuse a large result, and the view asks for the later pages itself, at `at`.
+          const one = { view, ...snapshotPage(snap, page ?? 0), ...(limit ? { limit } : {}), where: this.where(c.name) } as unknown as Record<string, unknown>;
+          if (page) return both({ page, pages: one.pages }, one);
           const counts: Record<string, number> = {};
           for (const n of snap.nodes) counts[n.label] = (counts[n.label] ?? 0) + 1;
           return both(
@@ -1402,17 +1405,17 @@ export class Session {
               truncated: snap.truncated,
               note: "The explorer shows the picture to the person; this summary is all you get here.",
             },
-            { view, ...snap, where: this.where(c.name) } as unknown as Record<string, unknown>,
+            one,
           );
         }
         if (!this.contexts.size) {
           const none = { using: "no context", context: null, contexts: [], your_contexts: this.localNames(), next: this.noContext() };
           return both(none, { view, ...none });
         }
-        const state = await this.activity({ limit: 40, snapshot: true, context });
-        const snap = state.snapshot as Snapshot;
+        // Only the snapshot's first page: a host may refuse a large result, and the view fetches the rest itself.
+        const state = await this.activity({ limit: 40, snapshot: true, snapshot_page: 0, context });
         // The agent gets a line about what the person now sees, not the whole context.
-        return both({ showing: state.using, context: state.context, items: snap.nodes.length, note: "The person is looking at the contexts panel." }, { view, ...state });
+        return both({ showing: state.using, context: state.context, note: "The person is looking at the contexts panel." }, { view, ...state });
     };
   }
 

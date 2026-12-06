@@ -44,7 +44,7 @@ flowchart LR
 
 There is no server that holds the graph. The only shared infrastructure is public: STUN, and Nostr relays that carry sealed handshakes so machines can find each other.
 
-Apart from syncing, vine asks npm's registry (or GitHub's releases, if the installer put it there), once a day, for the latest vine-context version number, so it can say when an update is out; it sends nothing about you or your contexts, never updates itself, and `VINE_NO_UPDATE_CHECK=1` turns it off.
+Apart from syncing, vine asks once a day for the latest version number, to say when an update is out. It sends nothing about you (`VINE_NO_UPDATE_CHECK=1` turns it off).
 
 ## Every member has a full copy
 
@@ -101,7 +101,7 @@ Inside each link the two sides also agree keys of their own, made to hold agains
 
 Links and relay connections are pinged and replaced when they go quiet, and reconnect for as long as the host runs. Changes are forwarded, so members who are never online together still get each other's writes through anyone who is.
 
-Each machine learns its public address from public STUN servers (Google's and Cloudflare's by default). If two machines can't reach each other directly, a TURN server carries their link: `vine setup` or `vine turn set --provider cloudflare` sets up Cloudflare's on your own account (Vine mints short-lived credentials from your key at connect time), or `vine turn set` stores one you run, and `vine status` and the contexts panel’s *Settings* tab say which links are relayed. See [Strict networks](GUIDE.md#turn-and-stun-on-strict-networks).
+Each machine learns its public address from public STUN servers (Google's and Cloudflare's by default). If two machines can't reach each other directly, a TURN server on your own account carries their link: see [Do I need a TURN server?](GUIDE.md#do-i-need-a-turn-server).
 
 ## Join codes
 
@@ -141,9 +141,13 @@ The example in this repo has the same layout under [`examples/data`](../examples
 ## Limits
 
 - **Relate preview feature.** This pins `@relate/relate` 1.3.0 and uses its `hybrid-search` preview.
-- **Search embedder.** By default (`VINE_EMBEDDER=auto`) search matches meaning with a small sentence model (bge-small) run on the CPU, offline. Its prebuilt package, `vine-context-embedder-<os>-<arch>` for macOS arm64 and x64, Linux x64 and arm64 (glibc 2.28 or newer: Debian 10, Ubuntu 20.04, RHEL 8 and later) and Windows x64, is an optional dependency, so npm installs the one for your machine beside vine. Each is built and tested in CI on its own platform; day-to-day use so far has been on macOS arm64. Where the package isn't installed or doesn't run, vine falls back to the built-in embedder, which matches words and word fragments, not meaning, and `vine doctor` says so. `VINE_EMBEDDER=hash` chooses the built-in one outright; `minilm` needs a checkout with a Rust toolchain and `npm run build:embedder`. Each machine makes its own vectors, so members of one context can use different embedders, and a graph opened with a different embedder makes its vectors again. Search can also use an embedding service instead (`vine embedder add`, or `VINE_EMBEDDER=openai` or `ollama` with the `VINE_EMBEDDER_*` variables): anything that speaks OpenAI's embeddings API, hosted or self-hosted. The service then sees the text of every claim and question on this machine; vectors still never leave it for other members. When the service is away, claims are saved without a vector and get one when it answers, and searches match keywords meanwhile.
+- **Search embedder.** By default search matches meaning with a small sentence model (bge-small) on the CPU, offline. It comes as an optional npm package for macOS (arm64, x64), Linux (x64, arm64; glibc 2.28 or newer) and Windows x64, each built and tested in CI on its own platform.
+- **Fallback.** Where that package doesn't run, search matches words and word fragments instead, and `vine doctor` says so. `VINE_EMBEDDER=hash` chooses this outright.
+- **Embedding services.** Search can use a service instead (`vine embedder add`): anything that speaks OpenAI's embeddings API, hosted or self-hosted. It sees the text of every claim and question on this machine. While it is away, claims are saved without a vector and get one later, and search matches keywords.
+- **Vectors stay on each machine.** Members of one context can use different embedders; vectors are never synced.
 - **Tested connections.** Replication was tested between processes on one machine, over real public relays, and between hosts in one process. Networks with strict NAT need a TURN server, on your own account: Vine ships none ([do I need one?](GUIDE.md#do-i-need-a-turn-server)).
-- **Removal can't recall data.** A removed member keeps what they already received. Every other machine refuses their later changes, and changes they date earlier that the removing admin had not been sent, and stops syncing with them. The group moves to a new secret they don't have, passed between the remaining members over their links. Until every member has it (or 30 days pass), machines also stay in the earlier secret's room so a member who was away can be found, and a removed member can still read what is said there: who came back, and the network addresses offered to connect. They get none of the context's changes.
+- **Removal can't recall data.** A removed member keeps what they already received. Every other machine stops syncing with them and refuses their later changes, and any they back-date that the removing admin hadn't seen.
+- **The old room lingers.** The group moves to a new secret the removed member doesn't have. Until every member has it (or 30 days pass), machines also wait in the old secret's room so a member who was away can find them. A removed member can see who comes back there, and their network addresses, but none of the context's changes.
 - **Clocks.** Changes are ordered by their time, so members' clocks are assumed to be right.
 - **Size.** Made for groups of up to about 20, and logs of up to about 100,000 changes. A new member downloads the whole log.
 - **Platforms.** It runs as a local process, so it needs a desktop machine and an agent that can start a local MCP server. Phones, and assistants that only reach remote MCP servers over HTTPS, can't connect yet. Autostart is macOS only.

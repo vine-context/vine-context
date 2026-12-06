@@ -2,8 +2,6 @@
 
 <p align="center"><a href="https://github.com/vine-context/vine-context/actions/workflows/ci.yml"><img src="https://github.com/vine-context/vine-context/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a></p>
 
-<p align="center"><b>Shared Graphs</b></p>
-
 <p align="center"><a href="https://vine-context.org/"><b>vine-context.org</b></a>: what it is and how it works &nbsp;·&nbsp; <a href="https://app.vine-context.org/"><b>app.vine-context.org</b></a>: try it in a browser tab, with nothing to install</p>
 
 <p align="center"><a href="https://vine-context.org/#video"><img src="docs/images/demo-video.jpg" alt="Watch Vine Context in two minutes: a demo video with Claude Code, Codex and Neo4j Browser" width="720"></a></p>
@@ -40,30 +38,19 @@ All of them run the same setup. It goes through seven steps, says what it found 
 
 **4. Invite someone.** Tell your agent *"invite [their name]"* and send them the line it gives you. They paste it into their own agent, and from then on what either of you records reaches the other: [Start a group](#start-a-group).
 
-**Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It touches nothing of yours. With Node 20 or later it needs nothing installed; after the installer, it is `vine demo`: [more](#look-first-with-no-agent).
-
-```bash
-npx vine-context demo
-```
+**Or look first, with no agent:** `npx vine-context demo` replays an example in your browser and touches nothing of yours ([more](#look-first-with-no-agent)).
 
 ![The graph explorer on the example graph](docs/images/explorer.jpg)
-
-<!-- Demo video: add the link here once it is recorded. -->
 
 | If you want to… | Go to |
 |---|---|
 | Install it | [Quick start](#quick-start), then [Set it up](#set-it-up) |
 | Try it with other people | [Start a group](#start-a-group) |
-| See an example before setting anything up | [Look first, with no agent](#look-first-with-no-agent) |
-| See what Relate does here | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
-| Know why it uses Relate and not a Neo4j server | [Why Relate rather than Neo4j server](#why-relate-rather-than-neo4j-server) |
-| Query the example graph yourself | [Where the data lives](#where-the-data-lives) |
-| See what was measured | [What was measured](#what-was-measured), then [docs/MEASURED.md](docs/MEASURED.md) |
-| Know who can read your team's graph | [Who can read it](#who-can-read-it) |
-| Use it with your own team | [docs/GUIDE.md](docs/GUIDE.md) |
-| Change a setting | [docs/GUIDE.md](docs/GUIDE.md#settings) |
-| Understand the peer-to-peer design | [How it works](#how-it-works), then [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) |
-| Read about the hackathon it was built for | [docs/HACKATHON.md](docs/HACKATHON.md) |
+| See an example first | [Look first, with no agent](#look-first-with-no-agent) |
+| See how Relate is used | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
+| Query the example store | [Where the data lives](#where-the-data-lives) |
+
+Everything else is under [More documentation](#more-documentation).
 
 ## Use case
 
@@ -119,31 +106,13 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 ## Set it up
 
-You need an AI agent that can start a local MCP server. There are two ways to install, the installer or npm, and both run the same `vine setup`.
+You need an AI agent that can start a local MCP server. The [Quick start](#quick-start) commands install Vine, and all of them run the same `vine setup`:
 
-**Without Node (macOS and Linux, arm64 and x64).** The installer downloads a bundle that carries its own Node, so the machine needs neither Node nor npm:
+- **The installer, on macOS and Linux (arm64 and x64),** downloads the bundle for your platform from the latest GitHub release: about 85 MB, 235 MB unpacked, with its own Node. It checks the sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it and runs `vine setup`. If `~/.local/bin` is not on your PATH, it prints the line to add. [`scripts/install.sh`](scripts/install.sh)
+- **The installer, on Windows x64** (Windows PowerShell 5.1 or PowerShell 7), does the same with a zip. It unpacks it to `%LOCALAPPDATA%\vine-context` and adds its `bin` folder to your user PATH, with no administrator rights. [`scripts/install.ps1`](scripts/install.ps1)
+- **`npx vine-context setup`** works on any platform with Node 20 or later.
 
-```bash
-curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
-```
-
-It downloads the bundle for your platform from the latest GitHub release (about 85 MB, 235 MB unpacked), checks its sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it, and runs `vine setup`. Run it again to update. If `~/.local/bin` is not on your PATH, it prints the line to add. The script and its settings: [`scripts/install.sh`](scripts/install.sh).
-
-**Without Node (Windows x64).** The same bundle as a zip, with an installer for PowerShell (Windows PowerShell 5.1 or PowerShell 7):
-
-```powershell
-irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
-```
-
-It checks the zip's sha256, unpacks it to `%LOCALAPPDATA%\vine-context`, adds that folder's `bin` to your user PATH (no administrator rights), and runs `vine setup`. Terminals opened afterwards find `vine`. The bundle runs Node's own signed `node.exe` through a `vine.cmd` launcher. Run it again to update. The script and its settings: [`scripts/install.ps1`](scripts/install.ps1).
-
-**With Node 20 or later (any platform).**
-
-```bash
-npx vine-context setup
-```
-
-git is needed only if you clone the repo. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. The native parts (Relate and node-datachannel) ship prebuilt binaries, so there is nothing to compile.
+Run any of them again to update. Nothing is compiled: the native parts (Relate and node-datachannel) ship prebuilt. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. git is needed only to clone the repo.
 
 ### What setup does
 
@@ -160,16 +129,6 @@ Setup has seven steps. Each one checks what is already there and only fixes what
 | 7. Syncing after a restart | On macOS, offers to keep your contexts syncing after you log in |
 
 It ends with three things: a summary of how the steps went, what to do next, and the lines to paste into any agent other than Claude Code and Codex.
-
-Each result starts with a mark:
-
-| Mark | Meaning |
-|---|---|
-| `✓` | Already fine, or set up just now |
-| `→` | Would be done (with `--dry-run`) |
-| `–` | Skipped |
-| `!` | Works, but worth a look |
-| `✗` | Failed: the line says what to do |
 
 Then restart your agent, so it loads the plugin.
 
@@ -302,7 +261,7 @@ Both can be rerun (`npm run bench:churn`, `npm run bench:recall`). [docs/MEASURE
 - **A write is a signed change.** It is checked, applied locally, held for 10 seconds so *Undo* can truly remove it, then signed with the author's key and sent.
 - **Machines swap what each is missing** over WebRTC. Changes are forwarded, so members who are never online together still get each other's writes.
 - **Agents are told what a sync means for their person:** your claim was replaced, your question was answered, a new conflict appeared.
-- **Agents are told without asking.** In Claude Code and Codex the plugin's hooks run `vine hook`: at the start of a session it tells the agent what the chat's context is for, and beside each prompt it passes on what other members' changes meant, with their new questions and claims, so the agent can relay the important ones to you as you work, and a one-line reminder of where the chat records. Set `VINE_HOOKS=quiet` to drop the reminder, or `off` for none of it. Codex asks you to trust the hooks once (`/hooks`). Other agents get the same news in front of their next vine tool result.
+- **Agents are told without asking.** In Claude Code and Codex the plugin's hooks pass this news to the agent beside each prompt, so it can relay what matters as you work (`VINE_HOOKS=quiet` or `off` turns it down; Codex asks you to trust the hooks once, with `/hooks`). Other agents get it with their next vine tool result.
 
 The full account is in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md), and the design reasoning in [docs/REPLICATION.md](docs/REPLICATION.md).
 
@@ -317,7 +276,7 @@ Most shared memory for agents keeps a team's notes on somebody's server, which h
 | The Nostr relays that help machines find each other | Nothing: they carry sealed handshakes (AES-256-GCM, with a key made from the group's secret). They can see when one was sent |
 | A TURN server, when two machines can't link directly | Nothing: it passes on traffic that WebRTC has already encrypted (DTLS), and inside that, vine seals every frame again with keys from a post-quantum key exchange (X25519 + ML-KEM-1024, AES-256-GCM), so a recording stays unreadable even to a future quantum computer |
 | npm's registry, or GitHub if you used the installer | Nothing of yours. Once a day vine asks it for vine-context's latest version number, to say when an update is out. `VINE_NO_UPDATE_CHECK=1` turns that off |
-| A search service | There isn't one. Search runs on your machine, and the vectors it uses are worked out there and never sent |
+| A search service | None by default: search runs on your machine. If you choose an embedding service (`vine embedder`), it sees the text of your claims and questions |
 | Your AI provider | Whatever your agent reads from the graph, as with anything else in a chat |
 
 So a team that can't put its notes into someone else's service can still share them. Three things Vine does not do:
@@ -345,6 +304,7 @@ Each is explained in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#limits).
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
 | [docs/REPLICATION.md](docs/REPLICATION.md) | The replication design and the decisions behind it |
 | [docs/MEASURED.md](docs/MEASURED.md) | Two measurements, how to rerun them, and what they don't show |
+| [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
 | [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
 
 ## Built with

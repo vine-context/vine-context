@@ -246,10 +246,10 @@ export function People({ vine, context, data, canInvite = true, compact = false,
           </Split>
         ))}
       </VStack>
-      {!canInvite && <Text tone="muted">The example isn't shared: everyone who opens it is the same person in it. Start a context of your own to invite people.</Text>}
+      {!canInvite && <Text tone="muted">The example isn't shared. Start a context of your own to invite people.</Text>}
       {canInvite && <VStack gap="sm">
         <Heading level={compact ? 4 : 2}>Invite someone</Heading>
-        <Text tone="secondary">A join code lets one person in. Send it to them; they paste it into their own Vine Context, in a browser or a terminal. This browser has to be open for the code to be answered.</Text>
+        <Text tone="secondary">A join code lets one person in: they paste it into their own Vine Context. Keep this browser open until they use it.</Text>
         {admin ? (
           <HStack gap="sm">
             <Button pending={share.busy} onClick={() => void share.run(async () => (setCopied(false), setCode((await vine.host<Row>(context, "share", {})).code)))}>
@@ -257,7 +257,7 @@ export function People({ vine, context, data, canInvite = true, compact = false,
             </Button>
           </HStack>
         ) : (
-          <Text tone="muted">Only an admin of this context can invite people.</Text>
+          <Text tone="muted">Only an admin can invite people.</Text>
         )}
         {share.error && <Alert tone="error">{share.error}</Alert>}
         {code && (

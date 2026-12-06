@@ -55,6 +55,7 @@ import { Textarea } from "@squonkstack/ui/textarea";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NoToolCalls, asks, copyText, usePoll, type Bridge } from "../bridge";
+import { fetchActivity, morePages } from "../contexts/pages";
 import {
   ago,
   answerPrompt,
@@ -360,7 +361,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       onChange={setScope}
       options={[
         { value: "all", label: SAVE_ALL, helperText: "Your agent records every decision, fact and open question from the chat." },
-        { value: "topic", label: SAVE_TOPIC, helperText: "Your agent records only what is about the topic you give." },
+        { value: "topic", label: SAVE_TOPIC, helperText: "Your agent records only what fits the topic." },
       ]}
     />
   );
@@ -394,18 +395,26 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
     if (viewing.current && viewing.current !== r.context) viewing.current = null; // it was taken out of the chat
   };
 
+  /** The whole snapshot last fetched, so an unchanged one isn't fetched again. */
+  const heldSnap = useRef<Awaited<ReturnType<typeof fetchActivity>>["held"]>(undefined);
+
   const refresh = async (which = viewing.current) => {
     try {
-      take(await b.call<Activity | NoContext>("recent", { activity: true, limit: 40, snapshot: true, ...(which ? { context: which } : {}) }));
+      const got = await fetchActivity((tool, args) => b.call(tool, args), which, heldSnap.current);
+      heldSnap.current = got.held;
+      take(got.activity);
     } catch (e) {
       setReady(true);
-      setTrouble(e instanceof NoToolCalls ? "This app can’t refresh the view by itself. Ask your agent to open the contexts panel again to see the latest." : (e as Error).message);
+      setTrouble(e instanceof NoToolCalls ? "This app can’t refresh the view. Ask your agent to open the contexts panel again." : (e as Error).message);
     }
   };
 
-  // The result of the tool call that opened the view, then a poll.
+  // The result of the tool call that opened the view (the first page of a large snapshot), then a poll that fetches the rest.
   useEffect(() => {
-    if (b.data && typeof b.data === "object" && "your_contexts" in b.data) take(b.data as Activity | NoContext);
+    if (!(b.data && typeof b.data === "object" && "your_contexts" in b.data)) return;
+    const r = b.data as Activity | NoContext;
+    take(r);
+    if (morePages(r) && b.canCall) void refresh(r.context);
   }, [b.data]);
   usePoll(() => void (b.canCall && refresh()), POLL_MS, [b.canCall]);
 
@@ -522,7 +531,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   };
 
   const copy = async (text: string, ok = "Copied.") => {
-    setNotice((await copyText(text)) ? ok : "This app doesn’t allow copying from here: select the text and copy it.");
+    setNotice((await copyText(text)) ? ok : "Copying isn’t allowed here: select the text and copy it.");
   };
 
   const messages = (error || notice) && (
@@ -645,10 +654,10 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             {c
               ? severalOn
                 ? c.writes_here
-                  ? "Your agent looks things up in this context, and records new items in it unless another context clearly fits better."
-                  : "Your agent looks things up in this context, and records a new item in it only when the item fits its topic."
-                : "This chat uses this context: your agent looks things up in it and records new claims and questions in it. Turning it off only affects this chat. Your copy stays on this machine."
-              : "This chat isn’t using this context. Turn it on to open it here, share it or change its settings."}
+                  ? "Your agent reads this context and writes to it unless another fits better."
+                  : "Your agent reads this context and writes to it only what fits its topic."
+                : "Your agent reads and writes this context. Turning it off affects only this chat; your copy stays on this machine."
+              : "Not used in this chat. Turn it on to open, share or change it."}
           </Meta>
           {pin(n)}
         </VStack>
@@ -679,8 +688,8 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                 : alone
                   ? d?.open_invites
                     ? "Nobody has joined yet. Syncing starts when someone uses a join code you sent."
-                    : "Nobody else is in this context yet. Invite someone to share it with them."
-                  : "Every member keeps a full copy. Changes travel directly between your machines whenever you’re both online."}
+                    : "Nobody else is in this context yet."
+                  : "Every member keeps a full copy. Changes sync directly whenever you’re both online."}
           </Meta>
           {c && (
             <Cluster>
@@ -698,9 +707,9 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
               )}
               {sharing !== undefined &&
                 (sharing ? (
-                  <Button onClick={() => void act("sharing", { action: "off", context: n }, `'${n}' is offline: not syncing until you go online again.`)}>Go offline</Button>
+                  <Button onClick={() => void act("sharing", { action: "off", context: n }, `'${n}' is offline.`)}>Go offline</Button>
                 ) : (
-                  <Button onClick={() => void act("sharing", { action: "on", context: n }, `'${n}' is back online: syncing with the other members.`)}>Go online</Button>
+                  <Button onClick={() => void act("sharing", { action: "on", context: n }, `'${n}' is back online.`)}>Go online</Button>
                 ))}
             </Cluster>
           )}
@@ -744,7 +753,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         </VStack>
         <VStack gap="sm">
           <SectionTitle>Delete</SectionTitle>
-          <Meta>Deletes this machine’s copy for good. Other members keep theirs. You’ll be asked to confirm.</Meta>
+          <Meta>Deletes this machine’s copy for good. Other members keep theirs.</Meta>
           <Cluster>
             <Button
               variant="danger"
@@ -799,7 +808,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             {known?.yours && others !== null && others > 0 && (
               <Text tone="warning">You made this context. The other members keep syncing with each other, but the join codes you made stop working.</Text>
             )}
-            {inChat(n) && <Meta>To only stop using it in this chat, turn it off instead: it stays on this machine.</Meta>}
+            {inChat(n) && <Meta>To stop using it only in this chat, turn it off instead.</Meta>}
           </VStack>
         </Box>
         <Field key={`delete-${n}`} label={`Type ${n} to confirm`} placeholder={n} autoFocus onInput={(v) => (draft.current.del = v)} onSubmit={confirm} />
@@ -830,20 +839,20 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       setCreating(null);
       setSwitching(false);
       viewing.current = name;
-      void act("use_context", { name, description, ...(a ? { mode: "add" } : {}) }, `Created '${name}'${a ? " and added it to this chat" : ""}. No one is invited yet: use Invite someone when you want to let a person in.`);
+      void act("use_context", { name, description, ...(a ? { mode: "add" } : {}) }, `Created '${name}'${a ? " and added it to this chat" : ""}. No one is invited yet.`);
     };
     return modal(
       "Create a new context",
       "A context holds what a group knows, as claims and questions, shared with the people you invite.",
       <VStack gap="lg">
-        <Field label="Name" placeholder="e.g. checkout-incident" autoFocus help="Short: lower-case letters, digits and dashes." onInput={(v) => (draft.current.name = v)} onSubmit={create} />
+        <Field label="Name" placeholder="e.g. checkout-incident" autoFocus help="Lower-case letters, digits and dashes." onInput={(v) => (draft.current.name = v)} onSubmit={create} />
         {saves("What it saves")}
         {scope === "topic" && (
           <Field
             label="Topic"
             placeholder="e.g. the checkout slowdown on 10 November"
             rows={2}
-            help="Every member’s agent reads this to decide what belongs there. You can change it later."
+            help="Members’ agents use this to decide what belongs. You can change it later."
             onInput={(v) => (draft.current.description = v)}
             onSubmit={create}
           />
@@ -857,7 +866,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             <ChevronLeftIcon /> Cancel
           </Button>
         </Cluster>
-        <Meta>It’s yours: you’re its admin, and it’s added to this chat. Invite people from its People tab, or with Share in the list.</Meta>
+        <Meta>You’ll be its admin, and this chat will use it.</Meta>
       </VStack>,
       { label: "Cancel", onClick: close },
     );
@@ -892,11 +901,11 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       "Contexts in this chat",
       none
         ? here.length
-          ? "This chat has no context yet, so your agent will ask which it’s for. Turn one on, or create one."
+          ? "No context yet, so your agent will ask which to use. Turn one on, or create one."
           : "A context holds what a group knows, as claims and questions, shared with the people you invite. Create one for this chat, or join one with a code someone sent you."
         : many
-          ? "Your agent reads all of these, and puts each new item in the one whose topic fits. ✎ marks where it writes when none clearly does."
-          : "Most chats use one context. Turn another on to use it too: your agent then picks the right one for each item.",
+          ? "Your agent reads all of these and writes each item to the one whose topic fits. ✎ marks where it writes when none does."
+          : "Most chats use one context. Turn on another and your agent picks the right one for each item.",
       <VStack gap="md">
         <VStack gap="sm">
           <Cluster>
@@ -1034,9 +1043,9 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   if (renaming)
     return modal(
       "Your name",
-      `Everyone sees you as ${a.you.name}. Each person names themselves: the name travels with your key, to every context on this machine, and every member sees the change.`,
+      `Everyone sees you as ${a.you.name}. Your name applies to every context on this machine, and every member sees the change.`,
       <Field
-        label="The name you’d like others to see"
+        label="Your name"
         value={a.you.name}
         submit="Rename"
         autoFocus
@@ -1062,13 +1071,13 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         <Field
           key={`correct-${composeOn.key}`}
           label="What’s right instead?"
-          placeholder="In your own words: your agent records it as a claim that replaces this one"
+          placeholder="In your own words"
           rows={3}
           submit="Send to agent"
           autoFocus
           onSubmit={send}
         />
-        <Meta>The old claim stays in the history, marked as replaced, so anyone can see what was believed before.</Meta>
+        <Meta>The old claim stays in the history, marked as replaced.</Meta>
       </VStack>,
       { label: "Cancel", onClick: () => setComposing(null) },
     );
@@ -1093,13 +1102,13 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         <Field
           key={`replace-${sideA.key}-${sideB.key}`}
           label="What’s right instead?"
-          placeholder="In your own words: your agent records it as a claim that replaces both"
+          placeholder="In your own words"
           rows={3}
           submit="Send to agent"
           autoFocus
           onSubmit={send}
         />
-        <Meta>Both claims stay in the history, marked as replaced, so anyone can see what was believed before.</Meta>
+        <Meta>Both claims stay in the history, marked as replaced.</Meta>
       </VStack>,
       { label: "Cancel", onClick: () => setReplacing(null) },
     );
@@ -1112,7 +1121,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       draft.current.invite = "";
       setInviting(null);
       setTabState("people");
-      void act("share_context", { ...(text.trim() ? { label: text.trim() } : {}), ...(role !== "contributor" ? { role } : {}), ...ctx }, "Join code made. Copy it and send it privately, to that one person.");
+      void act("share_context", { ...(text.trim() ? { label: text.trim() } : {}), ...(role !== "contributor" ? { role } : {}), ...ctx }, "Join code made. Send it privately to one person.");
     };
     return modal(
       `Invite someone to ${a.context}`,
@@ -1130,7 +1139,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         />
         <Field
           label="Who is it for? (optional)"
-          placeholder="e.g. Sam: shown when they join, so a code used by someone else stands out"
+          placeholder="e.g. Sam: shown when they join"
           autoFocus
           onInput={(v) => (draft.current.invite = v)}
           onSubmit={make}
@@ -1140,7 +1149,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             Make join code
           </Button>
         </Cluster>
-        <Meta>This machine answers the code, so it must be online when they use it. Everyone in the context is told who joined.</Meta>
+        <Meta>This machine must be online when they use the code. Everyone is told who joined.</Meta>
       </VStack>,
       { label: "Cancel", onClick: () => setInviting(null) },
     );
@@ -1151,7 +1160,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   if (leaving)
     return modal(
       `Remove ${leaving.name}?`,
-      `Every member’s machine stops syncing with ${leaving.name} and refuses their later changes. What they wrote stays, and they keep the copy they already had.`,
+      `Members stop syncing with ${leaving.name} and refuse their later changes. What they wrote stays, and they keep their copy.`,
       <Cluster>
         <Button
           variant="primary"
@@ -1237,7 +1246,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             <Field
               key={`answer-${item.key}`}
               label="Your answer"
-              placeholder="In your own words: your agent records it as a claim that answers this"
+              placeholder="In your own words"
               submit="Send to agent"
               autoFocus
               onSubmit={(v) => v.trim() && void ask(answerPrompt(item, { text: v.trim() }, named))}
@@ -1249,7 +1258,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             {undo(item)}
             {withdraw(item)}
           </Cluster>
-          {open && <Meta>Agents reply on the thread. Your answer goes to your agent, which records it as a claim that answers the question.</Meta>}
+          {open && <Meta>Your agent records your answer as a claim that answers the question.</Meta>}
         </VStack>,
         back,
       );
@@ -1297,7 +1306,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
           {undo(item)}
           {withdraw(item)}
         </Cluster>
-        {rel.current(item) && canWrite && <Meta>Correct it when it’s wrong or out of date: the new claim replaces this one, which stays in the history. Withdraw it when it should never have been recorded.</Meta>}
+        {rel.current(item) && canWrite && <Meta>Correct it when it’s wrong or out of date; the old one stays in the history. Withdraw it if it should never have been recorded.</Meta>}
       </VStack>,
       back,
     );
@@ -1345,7 +1354,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   const unshownOnline = members.filter((p) => p.online).length - shown.filter((p) => p.online).length;
   const counts: Record<Tab, number | undefined> = { overview: undefined, questions: t?.open.length, claims: t?.claims.length, people: members.length, settings: undefined };
   const goOnline = (
-    <Button variant="primary" onClick={() => void act("sharing", { action: "on", ...ctx }, "Back online: syncing with the other members.")}>
+    <Button variant="primary" onClick={() => void act("sharing", { action: "on", ...ctx }, "Back online.")}>
       Go online
     </Button>
   );
@@ -1396,7 +1405,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         >
           {a.sharing ? "Syncing" : "Offline"}
         </Badge>
-        <Button variant="ghost" onClick={() => void act("sharing", { action: a.sharing ? "off" : "on", ...ctx }, a.sharing ? "Offline: not syncing until you go online again." : "Back online: syncing with the other members.")}>
+        <Button variant="ghost" onClick={() => void act("sharing", { action: a.sharing ? "off" : "on", ...ctx }, a.sharing ? "Offline: not syncing." : "Back online.")}>
           {a.sharing ? "Go offline" : "Go online"}
         </Button>
         <Divider orientation="vertical" aria-hidden="true" />
@@ -1477,9 +1486,9 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       </Box>
     );
     const needs = [
-      !a.sharing && need("offline", "warn", "You’re offline: what you write stays on this machine, and you don’t see what others add, until you’re back.", goOnline),
+      !a.sharing && need("offline", "warn", "You’re offline: what you write stays here, and others’ changes don’t arrive, until you go online.", goOnline),
       // Members already linked need no relay: it only matters for finding each other.
-      a.sharing && a.relays_up === 0 && a.online.length === 0 && a.members > 1 && need("relays", "warn", "No signalling relay is reachable, so the other members can’t find this machine right now.", null),
+      a.sharing && a.relays_up === 0 && a.online.length === 0 && a.members > 1 && need("relays", "warn", "No signalling relay is reachable, so other members can’t find this machine.", null),
       rel.conflicts.length > 0 &&
         need(
           "conflicts",
@@ -1511,7 +1520,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         need(
           "alone",
           "accent",
-          "It’s just you here so far.",
+          "Only you so far.",
           <Button variant="primary" onClick={() => setInviting("contributor")}>
             Invite someone
           </Button>,
@@ -1560,7 +1569,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
           {canWrite && <Button onClick={() => void ask(prompts.saveChat(a.context))}>Save what this chat learned</Button>}
         </Cluster>
         <SectionTitle>Recent activity</SectionTitle>
-        {!a.recent.length && <Meta>Nothing yet. What your agent and the other members’ agents record shows up here.</Meta>}
+        {!a.recent.length && <Meta>Nothing recorded yet.</Meta>}
         <Folded
           list={a.recent}
           first={RECENT}
@@ -1686,14 +1695,14 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
               : scope === "open"
                 ? t.answered.length
                   ? "✓ Every question has an answer."
-                  : "No questions yet. When your agent records something the group needs to find out, it shows up here with its thread."
+                  : "No questions yet."
                 : scope === "answered"
                   ? "No question has been answered yet."
                   : "You haven’t asked anything here yet.",
           )}
         {paged(list).map(question)}
         {showMore(list.length)}
-        <Meta>Agents ask and reply. Answer gives your agent your answer, and it records it as a claim.</Meta>
+        <Meta>Answer hands your answer to your agent to record as a claim.</Meta>
       </VStack>
     );
   } else if (tab === "claims") {
@@ -1757,7 +1766,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
               {side(y, x)}
               {canWrite && (
                 <Cluster>
-                  <Button onClick={() => setReplacing([x.key, y.key])}>Neither: replace both with a new claim</Button>
+                  <Button onClick={() => setReplacing([x.key, y.key])}>Neither: replace both</Button>
                 </Cluster>
               )}
             </VStack>
@@ -1774,7 +1783,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             f.text
               ? "No claims match."
               : scope === "current"
-                ? "No claims yet. What your agent records as true shows up here. Try “Save what this chat learned” on the Overview."
+                ? "No claims yet. Try “Save what this chat learned” on the Overview."
                 : scope === "mine"
                   ? "None of the current claims are yours."
                   : "Nothing has been replaced or withdrawn.",
@@ -1812,7 +1821,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             );
           })}
         {scope !== "conflicts" && showMore(list.length)}
-        {scope === "history" && <Meta>Nothing is deleted: replaced and withdrawn claims stay, so anyone can see what the group believed before.</Meta>}
+        {scope === "history" && <Meta>Replaced and withdrawn claims stay, so anyone can see what was believed before.</Meta>}
       </VStack>
     );
   } else if (tab === "settings") {
@@ -1904,7 +1913,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                 </Button>
               </Split>
               {invites.length === 0 ? (
-                <Meta>Each code lets one person in: whoever uses it first. Codes stay here until they’re used, cancelled or expire.</Meta>
+                <Meta>Each code lets in one person: whoever uses it first.</Meta>
               ) : (
                 invites.map((i) => {
                   const hours = Math.round(Math.max(0, Date.parse(i.expires_at) - now) / 3600_000);
@@ -1925,7 +1934,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                       </Split>
                       <HStack gap="xs">
                         <TextField readOnly value={sendLine(i.code)} onFocus={(e) => e.currentTarget.select()} aria-label="Message to send" />
-                        <Button onClick={() => void copy(sendLine(i.code), "Copied: send it privately, to that one person.")}>Copy</Button>
+                        <Button onClick={() => void copy(sendLine(i.code), "Copied. Send it privately to one person.")}>Copy</Button>
                       </HStack>
                     </VStack>
                   );

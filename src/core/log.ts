@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { dirname, join } from "node:path";
 import { laneOf, type Change, type Have, type Unsigned } from "./changes.js";
 
-export interface Held {
+interface Held {
   change: Unsigned;
   /** When it is released (numbered, signed and sent), ms since the epoch. */
   until: number;

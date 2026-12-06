@@ -13,7 +13,7 @@ import type { InputSpecT } from "../core/pack.js";
 import type { Role, SnapshotSchema } from "../core/graph.js";
 
 export type Request = { t: "req"; id: number; method: string; params?: unknown };
-export type Response = { t: "res"; id: number; result?: unknown; error?: { message: string } };
+type Response = { t: "res"; id: number; result?: unknown; error?: { message: string } };
 export type Event = { t: "evt"; event: string; data?: unknown };
 export type Message = Request | Response | Event;
 

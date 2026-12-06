@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { chooseEmbedder, contentWords, embedderDir, HashEmbedder, LocalEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage, type Embedder } from "../src/core/embed.js";
+import { chooseEmbedder, contentWords, embedderDir, HashEmbedder, LocalEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage } from "../src/core/embed.js";
 import { Graph } from "../src/core/graph.js";
 import { act, alice, reader, tempDir } from "./helpers.js";
 

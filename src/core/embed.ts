@@ -259,5 +259,3 @@ export function makeEmbedder(name = process.env.VINE_EMBEDDER, warn?: (why: stri
   if (c.why && c.embedder instanceof HashEmbedder) warn?.(`search embedder: ${c.why}`);
   return c.embedder;
 }
-
-export { isBuiltIn };

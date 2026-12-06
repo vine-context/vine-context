@@ -6,7 +6,7 @@ import { KEY_ENV, PROVIDERS, readProfiles, removeProfile, resolveSettings, saveP
 import { defaultDataDir } from "../core/paths.js";
 import { keychainTool, SECRET_STORES, type SecretStore } from "../core/secret.js";
 
-export const EMBEDDER_USAGE = `Usage:
+const EMBEDDER_USAGE = `Usage:
   vine embedder [show]                Which embedder search uses, and where each setting came from
   vine embedder add NAME --provider openai|ollama [--model M] [--base-url URL] [--dimensions N]
       [--header K=V ...] [--auth-header NAME] [--auth-scheme S] [--query-prefix S] [--document-prefix S]
