@@ -95,15 +95,35 @@ function Install-VineContext {
     $null = & $newCmd --version
     if ($LASTEXITCODE -ne 0) { throw "install: the bundled vine doesn't run on this machine. Nothing was installed." }
 
-    $previous = Join-Path $staged 'previous'
-    if (Test-Path -LiteralPath $home_) {
-      try { [IO.Directory]::Move($home_, $previous) } catch {
-        throw "install: couldn't move the installed vine aside, most likely because it is running. Close the agents that use vine, stop ``vine up`` if it runs, and run this again. Nothing was changed."
+    # Windows won't rename a folder while any file in it is open. Antivirus and
+    # the search indexer open new and just-run files (the node.exe that
+    # `--version` ran above) for a moment, so a rename can fail and then work a
+    # second later. Each one is tried for about 20 seconds; a vine that is
+    # still running holds its files longer than that.
+    $move = {
+      param($from, $to)
+      $delays = @(100, 250, 500, 1000, 1000, 2000, 2000, 3000, 3000, 4000, 4000)
+      $waited = $false
+      foreach ($delay in $delays + @($null)) {
+        try { [IO.Directory]::Move($from, $to); return } catch {
+          if ($null -eq $delay) { throw }
+          if (-not $waited -and $delay -ge 1000) { & $say "Waiting for Windows to let go of $from ..."; $waited = $true }
+          Start-Sleep -Milliseconds $delay
+        }
       }
     }
-    try { [IO.Directory]::Move((Join-Path $staged 'vine-context'), $home_) } catch {
-      if (Test-Path -LiteralPath $previous) { [IO.Directory]::Move($previous, $home_) }
-      throw "install: couldn't put the bundle at $home_. The earlier one is back in place."
+    $why = { param($err) $e = $err.Exception; while ($e.InnerException) { $e = $e.InnerException }; $e.Message }
+
+    $previous = Join-Path $staged 'previous'
+    if (Test-Path -LiteralPath $home_) {
+      try { & $move $home_ $previous } catch {
+        throw "install: couldn't move the installed vine aside, most likely because it is running ($(& $why $_)). Close the agents that use vine, stop ``vine up`` if it runs, and run this again. Nothing was changed."
+      }
+    }
+    try { & $move (Join-Path $staged 'vine-context') $home_ } catch {
+      $reason = & $why $_
+      if (Test-Path -LiteralPath $previous) { & $move $previous $home_ }
+      throw "install: couldn't put the bundle at $home_ ($reason). The earlier one is back in place."
     }
     Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
     $staged = $null
