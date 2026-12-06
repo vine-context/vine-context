@@ -103,21 +103,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'install.ps1 failed the second time' }
           $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -like '*vine-context\bin' })
           if ($entries.Count -ne 1) { throw "the user PATH has $($entries.Count) vine entries" }
-          # A file of the installed bundle held open for a few seconds, as
-          # antivirus does with new files: the install waits it out and
+          # A file of the installed bundle held open, as antivirus does with
+          # new files: the install waits, and once the file is let go it
           # replaces the bundle, rather than failing.
           $home_ = Join-Path $env:LOCALAPPDATA 'vine-context'
-          $ready = Join-Path $env:RUNNER_TEMP 'lock-held'
-          $hold = "`$f = [IO.File]::Open('$home_\VERSION', 'Open', 'Read', 'None'); New-Item -ItemType File '$ready' | Out-Null; Start-Sleep -Seconds 5; `$f.Close()"
-          $holder = Start-Process -PassThru -NoNewWindow (Join-Path $PSHOME 'pwsh.exe') -ArgumentList '-NoProfile', '-Command', $hold
-          $until = (Get-Date).AddSeconds(30)
-          while (-not (Test-Path -LiteralPath $ready)) { if ((Get-Date) -gt $until) { throw 'the lock was never taken' }; Start-Sleep -Milliseconds 100 }
-          $out = & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command $iex 2>&1 | Out-String
-          $code = $LASTEXITCODE
-          Write-Host $out
-          $holder.WaitForExit()
-          if ($code -ne 0) { throw 'install.ps1 failed while a file of the bundle was held open' }
-          if ($out -notmatch 'Waiting for Windows') { throw 'install.ps1 never had to wait: the lock did not reach it' }
+          $log = Join-Path $env:RUNNER_TEMP 'held-install.log'
+          $held = [IO.File]::Open((Join-Path $home_ 'VERSION'), 'Open', 'Read', 'None')
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($iex))
+          $install = Start-Process -PassThru -NoNewWindow (Join-Path $PSHOME 'pwsh.exe') -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+          $null = $install.Handle
+          # Let go once the installer says it is waiting (or has stopped, or 2 minutes pass).
+          $until = (Get-Date).AddMinutes(2)
+          $waited = $false
+          while (-not $install.HasExited -and (Get-Date) -lt $until) {
+            if ((Test-Path -LiteralPath $log) -and ((Get-Content -Raw -LiteralPath $log) -match 'Waiting for Windows')) { $waited = $true; break }
+            Start-Sleep -Milliseconds 200
+          }
+          Start-Sleep -Seconds 1
+          $held.Close()
+          $install.WaitForExit()
+          Get-Content -LiteralPath $log, "$log.err" -ErrorAction SilentlyContinue | Write-Host
+          if (-not $waited) { throw 'install.ps1 never waited for the held-open file' }
+          if ($install.ExitCode -ne 0) { throw "install.ps1 failed after the held-open file was let go (exit $($install.ExitCode))" }
           $left = @(Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -Filter 'vine-context.new.*')
           if ($left.Count -ne 0) { throw "the install left $($left.Count) staging folders" }
           vine --version
