@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.1 (2026-12-06)
+
+### The contexts panel and explorer open in the chat for a large context
+
+`open_view` used to send a view the whole context, which Claude Code refused
+once it grew past about 100 KB. It now sends the first page, and the contexts
+panel and explorer fetch the rest themselves.
+
+### A shorter vine-context skill
+
+The skill no longer repeats what `model_guide` already tells agents about
+threads, answers, searching first and ids, and its TURN advice is one bullet.
+
+### Plainer tool descriptions and help
+
+Some tool descriptions (add_claim, ask_question, search, what_if, use_context) and two lines of `vine help` are shorter and plainer. What they do has not changed.
+
+### Plainer wording in the views and the Claude Code panel
+
+Help text, empty states, toasts and tooltips in the contexts panel, receipt, conflicts view and Claude Code panel are shorter and say one thing each. Conflicts offer *Neither: replace both*, as the guide calls it.
+
 ## 0.3.0 (2026-12-05)
 
 ### Post-quantum protection for links, joins and signatures
