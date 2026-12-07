@@ -52,7 +52,7 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 
 ## What agents get
 
-- **Tools, not a query language.** Nineteen MCP tools defined by the model, each a fixed query with a row limit, beside thirteen for contexts, sharing and views. Agents never write Cypher, so they can't corrupt a graph that other people rely on ([tools](../models/temporal-claims/tools.yaml)).
+- **Tools, not a query language.** The model defines its MCP tools, each a fixed query with a row limit, beside a few for contexts, sharing and views. Agents never write Cypher, so they can't corrupt a graph that other people rely on ([tools](../models/temporal-claims/tools.yaml)).
 - **Guidance on writing for others:** search before adding, link instead of duplicating, flag a contradiction but never decide who is right ([instructions](../models/temporal-claims/instructions.md)).
 - **Skills and a command.** A plugin for Claude Code and Codex with two skills and `/vine-context:join` ([plugin](../plugin)).
 - **A briefing on joining,** so a new member's agent starts with the open questions, the conflicts and the latest.
