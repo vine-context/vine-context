@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "mcpName": "io.github.vine-context/vine-context",
   "description": "Vine Context. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
@@ -49,6 +49,7 @@
     "build:embedder": "node scripts/build-embedder.mjs",
     "pack:embedder": "node scripts/pack-embedder.mjs --pack",
     "examples": "tsx scripts/make-examples.ts",
+    "examples:real": "tsx scripts/make-examples.ts --real",
     "bench:churn": "tsx scripts/bench-churn.ts",
     "bench:recall": "tsx scripts/bench-recall.ts"
   },
