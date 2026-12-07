@@ -3,7 +3,7 @@
     "vine-context": {
       "command": "vine",
       "args": ["mcp"],
-      "env": { "VINE_PLUGIN_VERSION": "0.3.2" }
+      "env": { "VINE_PLUGIN_VERSION": "0.3.3" }
     }
   }
 }
