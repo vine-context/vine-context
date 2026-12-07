@@ -98,6 +98,11 @@ export function rtcConfig(ice: IceSource): { iceServers: (string | IceServer)[];
   return { iceServers: c.servers, ...(c.policy ? { iceTransportPolicy: c.policy } : {}) };
 }
 
+/** Whether a link made from this source has a TURN server to ask, so a relay address is worth waiting for. */
+export function wantsRelay(ice: IceSource): boolean {
+  return rtcConfig(ice).iceServers.some((s) => (typeof s === "string" ? /^turns?:/i.test(s) : Boolean(s.relayType)));
+}
+
 const networkFile = (dataDir: string) => join(dataDir, "network.json");
 const account = (t: Pick<TurnSetting, "host" | "port" | "username">) => `${t.username}@${t.host}:${t.port}`;
 const label = (t: Pick<TurnSetting, "host" | "port" | "transport">) => `${t.host}:${t.port} (${t.transport})`;
