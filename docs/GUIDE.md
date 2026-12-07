@@ -32,7 +32,7 @@ Run it again at any time: it only fixes what's missing or broken. Its options ar
 
 ### The installer
 
-The installer is [`scripts/install.sh`](../scripts/install.sh) on macOS and Linux, and [`scripts/install.ps1`](../scripts/install.ps1) on Windows. There are bundles for macOS and Linux, on arm64 and x64, and for Windows x64; each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
+The installer is [`scripts/install.sh`](../scripts/install.sh) on macOS and Linux, and [`scripts/install.ps1`](../scripts/install.ps1) on Windows. There are bundles for macOS and Linux, on arm64 and x64, and for Windows x64; each is about 87 to 97 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
 
 | Variable | What it does |
 |---|---|
