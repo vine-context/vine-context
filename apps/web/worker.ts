@@ -257,6 +257,12 @@ const methods: Record<string, (p: any) => unknown> = {
   create: (p: { name: string; ice?: Ice }) => start(p.name, p.ice),
   open: (p: { name: string; ice?: Ice }) => start(p.name, p.ice),
   join,
+  // The Cypher one of the model's tools runs, step by step, with its fragments written out: for the page to show.
+  cypher: (p: { context: string; tool: string }) => {
+    const spec = hosts.get(p.context)?.host.graph.tools.find((t) => t.name === p.tool);
+    if (!spec) throw new Error(`'${p.context}' has no tool called '${p.tool}' open in this tab.`);
+    return { tool: spec.name, steps: spec.steps.map((s) => s.cypher) };
+  },
   // Anything the host answers on its local socket: call (a model tool), info, share, set_role, remove …
   request: async (p: { context: string; method: string; params?: unknown }) => {
     const once = async () => {

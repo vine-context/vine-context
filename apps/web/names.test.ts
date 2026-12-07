@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NAME_RE } from "../../src/core/identity.js";
-import { ADJECTIVES, ANIMALS, isSillyName, NAME_CHOSEN, needsName, randomSillyName, SILLY_NAMES, startingName } from "./app/names.js";
+import { ADJECTIVES, ANIMALS, distinctInitials, isSillyName, NAME_CHOSEN, needsName, randomSillyName, SILLY_NAMES, startingName } from "./app/names.js";
 import { NameForm } from "./app/SettingsArea.js";
 import type { Vine } from "./app/vine.js";
 
@@ -78,5 +78,16 @@ describe("the first-visit question", () => {
   it("still won't save an unchanged name from Settings", () => {
     const html = renderToStaticMarkup(createElement(NameForm, { vine: {} as Vine, name: "Aroha", onSaved: () => undefined }));
     expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Save/s);
+  });
+});
+
+describe("initials", () => {
+  it("tells apart names that would show the same ones", () => {
+    const apart = distinctInitials(["Wise Weka", "Craigslist", "Craigosaurus Rex", "Craiginator"]);
+    expect(Object.fromEntries(apart)).toEqual({ Craigslist: "CS", "Craigosaurus Rex": "CO", Craiginator: "CI" });
+  });
+  it("leaves names alone that already differ, or that have nothing after what they share", () => {
+    expect(distinctInitials(["Ana Lima", "Ben Okafor"]).size).toBe(0);
+    expect(Object.fromEntries(distinctInitials(["Craig", "Craigslist"]))).toEqual({ Craigslist: "CS" });
   });
 });
