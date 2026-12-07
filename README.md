@@ -44,6 +44,8 @@ All of them run the same setup. It goes through seven steps, says what it found 
 
 ![The graph explorer on the example graph](docs/images/explorer.jpg)
 
+![The Conflicts view: two claims that can't both be true, side by side](docs/images/conflicts.jpg)
+
 | If you want to… | Go to |
 |---|---|
 | Install it | [Quick start](#quick-start), then [Set it up](#setup-and-run) |
