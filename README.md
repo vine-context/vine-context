@@ -64,7 +64,7 @@ When a few people work on the same thing with their own AI agents, each agent le
 
 The example in this repo is such a team: four people building this project for the hackathon, from 15 to 25 Nov 2026. The decisions, the changes of mind and the things that broke are the ones this project really went through. The cast is made up: Craig, Craigslist, Craigosaurus Rex and Craiginator are all the one Craig who built it with his agents.
 
-A second example is not ours. The GitLab.com database outage of 31 Jan 2017, taken from GitLab's two public posts, is in the repo as a context of 32 claims. In it, the choice to do without disk snapshots loses its only support at 23:45 on the night, ten days before the postmortem named it as a cause ([docs/REAL-CASE.md](docs/REAL-CASE.md)).
+There is also a worked example from somebody else's incident: the GitLab.com database outage of 31 Jan 2017, written down as 32 claims from GitLab's two public posts. We wrote the claims and links by hand, so it shows how the model holds a real incident, not a result ([docs/REAL-CASE.md](docs/REAL-CASE.md)).
 
 Vine Context gives the group one shared graph of **claims** and **questions**.
 
@@ -257,7 +257,7 @@ More queries to try, including *what did the team believe on the Monday evening,
 
 - The signed change log the store was built from: [`examples/data/hosts/vine-entry/changes.jsonl`](examples/data/hosts/vine-entry/changes.jsonl).
 - The script that makes both: [`scripts/make-examples.ts`](scripts/make-examples.ts) (`npm run examples`).
-- The second example, a real incident: [`examples/real-case/graphs/gitlab-outage`](examples/real-case/graphs/gitlab-outage), copied out with `npx vine-context example --real /tmp/gitlab-outage`. What it is and what it shows: [docs/REAL-CASE.md](docs/REAL-CASE.md).
+- The worked example from a real incident: [`examples/real-case/graphs/gitlab-outage`](examples/real-case/graphs/gitlab-outage), copied out with `npx vine-context example --real /tmp/gitlab-outage`. What it is and what it shows: [docs/REAL-CASE.md](docs/REAL-CASE.md).
 
 **Your own contexts** live in `~/.local/share/vine-context/` (set `VINE_DATA_DIR` to move it): `graphs/<name>` is the Relate store, and `hosts/<name>/changes.jsonl` is its change log. [More detail](docs/HOW-IT-WORKS.md#files-on-your-machine).
 
@@ -366,7 +366,7 @@ permissions:
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
 | [docs/REPLICATION.md](docs/REPLICATION.md) | The replication design and the decisions behind it |
 | [docs/MEASURED.md](docs/MEASURED.md) | Three measurements, how they were run, and what they don't show |
-| [docs/REAL-CASE.md](docs/REAL-CASE.md) | A real incident as a context: the GitLab.com outage of 31 Jan 2017, from GitLab's public posts |
+| [docs/REAL-CASE.md](docs/REAL-CASE.md) | A worked example from a real incident: the GitLab.com outage of 31 Jan 2017, written by hand from GitLab's public posts |
 | [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
 | [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
 

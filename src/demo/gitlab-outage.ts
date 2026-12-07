@@ -14,11 +14,12 @@
 // which are placed in the posts' order between the timed ones (marked ~ below).
 // GitLab did not use Vine.
 //
-// What it shows: the standing choice to do without disk snapshots rested on
-// the daily pg_dump, and the graph shows that support gone at 23:45 on the
-// night, ten days before the postmortem named it as a cause. The belief behind
-// the fatal command is replaced by the postmortem. And the postmortem gives
-// two different ends for the data-loss window, a conflict nobody settled.
+// It is a worked example, not a finding: we wrote the claims and chose the
+// links from two finished accounts, so queries on it return what we put in.
+// It has a claim that stays current after its support is replaced (the choice
+// to do without disk snapshots, resting on the daily pg_dump), claims the
+// postmortem replaces, and two current claims that contradict each other (the
+// postmortem's two ends for the data-loss window).
 //
 // `npm run examples:real` writes it, backdated, into examples/real-case.
 

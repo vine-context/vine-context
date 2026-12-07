@@ -1,6 +1,8 @@
-# A real incident as a context: GitLab.com, 31 Jan 2017
+# A worked example from a real incident: GitLab.com, 31 Jan 2017
 
-The main example in this repo is this project's own build. This second one is somebody else's bad night, taken from the public record, to show what the graph says about work Vine had no part in.
+The main example in this repo is this project's own build. This second one takes an incident from the public record and writes it down as claims and questions, to show how the model holds work Vine had no part in.
+
+It is a worked example, not a finding. We read two finished accounts, wrote the claims and chose the links by hand, so the queries below return what we put in. Nothing here shows that Vine would have helped on the night.
 
 Back to the [README](../README.md).
 
@@ -29,9 +31,9 @@ npx vine-context example --real /tmp/gitlab-outage
 
 From a clone, without installing anything: `cp -R examples/real-case/graphs/gitlab-outage /tmp/gitlab-outage`. Query the copy, because Relate rewrites a store's files when it opens one.
 
-## Three things the graph shows
+## What the queries return
 
-### A standing choice lost its support at 23:45, ten days before the postmortem said so
+### A claim that is still current after its support was replaced
 
 The database servers had no disk snapshots because the other backups were taken to be enough. In the graph that claim rests on one piece of evidence, the daily `pg_dump`. At 23:45 team-member-2 replaced the `pg_dump` claim: the files were a few bytes each and the bucket was empty. From that minute the graph holds a claim that is still current and whose only support is gone.
 
@@ -39,9 +41,9 @@ The database servers had no disk snapshots because the other backups were taken 
 relate -d /tmp/gitlab-outage --mode table "WITH datetime('2017-01-31T23:50:00Z') AS T MATCH (e:Claim)-[s:SUPPORTS]->(d:Claim) WHERE s.recorded_at <= T AND d.recorded_at <= T AND NOT EXISTS { MATCH (:Claim)-[r:REPLACES]->(d) WHERE r.recorded_at <= T } MATCH (n:Claim)-[r:REPLACES]->(e) WHERE r.recorded_at <= T RETURN d.text AS still_believed, e.text AS rested_on, n.recorded_by AS replaced_by, n.text AS with"
 ```
 
-One row comes back. Set the time to `2017-01-31T23:40:00Z` and none does. The postmortem lists the same thing among its root causes on 10 Feb, and nothing in the record replaces the claim: whether to turn the snapshots on is still an open question at the end. Agents get this from the `review` tool, without writing a query.
+One row comes back. Set the time to `2017-01-31T23:40:00Z` and none does. The row is there because we linked the `pg_dump` claim as support for "the backups in place are enough". The postmortem says the same thing in prose among its root causes; the graph did not discover it. Agents get this kind of row from the `review` tool, without writing a query.
 
-### The belief behind the fatal command was wrong, and it stayed current for ten days
+### Claims that were replaced, and by whom
 
 At about 23:10 the engineer believed `pg_basebackup` was hanging because of the replica's data directory. That belief is what the removal rests on. The postmortem replaced it: `pg_basebackup` waits without output until the primary starts sending data, and neither the runbooks nor its documentation said so.
 
@@ -51,9 +53,9 @@ relate -d /tmp/gitlab-outage --mode table "MATCH (n:Claim)-[r:REPLACES]->(o:Clai
 
 Eight claims were replaced, seven of them by someone other than their author.
 
-### The postmortem gives two ends for the data-loss window
+### Two current claims that contradict each other
 
-The notes say data created between 17:20 and 23:25 UTC was lost. The postmortem's introduction says 17:20 to 00:00, and its section on data loss says 17:20 to 23:30. Both of the postmortem's statements are current and they cannot both be true.
+The notes say data created between 17:20 and 23:25 UTC was lost. The postmortem's introduction says 17:20 to 00:00, and its section on data loss says 17:20 to 23:30. Both of the postmortem's statements are current and they cannot both be true. We noticed this while reading the posts, and recorded it as a `CONTRADICTS` link.
 
 ```bash
 relate -d /tmp/gitlab-outage --mode table "MATCH (a:Claim)-[:CONTRADICTS]->(b:Claim) WHERE NOT EXISTS { MATCH (:Claim)-[:REPLACES]->(a) } AND NOT EXISTS { MATCH (:Claim)-[:REPLACES]->(b) } RETURN a.text AS claim, b.text AS against"
@@ -71,9 +73,10 @@ Change the time to `2017-01-31T23:50:00Z` and two of the four are gone.
 
 ## What this does not show
 
+- **No test.** Nobody used Vine during this incident, and no agent recorded or answered anything. The store was written by one script from a file of claims we wrote.
 - **Hindsight.** The claims were written from two finished accounts, so the graph is tidier than anything a team would record at midnight during an outage. Whether a team under that pressure would have recorded the `pg_dump` claim, and linked it, is not tested here.
-- **Our links.** A different reader could link the facts differently. The first finding depends on our reading that "the other backups are enough" rested on the `pg_dump`, which the postmortem's wording supports and does not state as a link.
-- **No sync.** The store was written by one script. It shows the model and the queries, and nothing about members syncing.
+- **Our links.** A different reader could link the facts differently. The first query's row depends on our reading that "the other backups are enough" rested on the `pg_dump`, which the postmortem's wording supports and does not state as a link.
+- **No sync.** It shows the model and the queries, and nothing about members syncing.
 
 ## Rebuild it
 
