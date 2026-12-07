@@ -234,7 +234,7 @@ export class StoryClock {
 }
 
 /** Fills in "@name" references from the ids of earlier steps. */
-function resolveArgs(args: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
+export function resolveArgs(args: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
   const one = (v: unknown): unknown => {
     if (typeof v === "string" && v.startsWith("@")) {
       const id = ids.get(v.slice(1));

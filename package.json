@@ -48,6 +48,7 @@
     "build:embedder": "node scripts/build-embedder.mjs",
     "pack:embedder": "node scripts/pack-embedder.mjs --pack",
     "examples": "tsx scripts/make-examples.ts",
+    "examples:real": "tsx scripts/make-examples.ts --real",
     "bench:churn": "tsx scripts/bench-churn.ts",
     "bench:recall": "tsx scripts/bench-recall.ts"
   },

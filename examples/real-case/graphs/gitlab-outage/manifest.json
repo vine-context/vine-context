@@ -1,0 +1,215 @@
+{
+  "format_version": 5,
+  "next_node_id": 1,
+  "next_rel_id": 0,
+  "checkpoint_lsn": 6,
+  "commit_ts": 6,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-91f6d113988ca03ba015402ee72058c7.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 1,
+      "bytes": 2085
+    }
+  ],
+  "rel_parts": [],
+  "bytes_per_node": 2085.0,
+  "bytes_per_rel": 0.0,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "claim_id_key",
+      "label": "Claim",
+      "property": "id#RANGE#claim_id_key"
+    },
+    {
+      "name": "question_id_key",
+      "label": "Question",
+      "property": "id#RANGE#question_id_key"
+    },
+    {
+      "name": "reply_id_key",
+      "label": "Reply",
+      "property": "id#RANGE#reply_id_key"
+    },
+    {
+      "name": "search_embedding",
+      "label": "Claim",
+      "property": "embedding#VECTOR#search_embedding"
+    },
+    {
+      "name": "search_text",
+      "label": "Claim",
+      "property": "text#FULLTEXT#search_text"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "claim_id_key",
+      "relationship": false,
+      "label": "Claim",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "question_id_key",
+      "relationship": false,
+      "label": "Question",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "reply_id_key",
+      "relationship": false,
+      "label": "Reply",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "claim_id_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Claim"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "question_id_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Question"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "reply_id_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Reply"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "search_embedding": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "Claim",
+          "Question"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
+      "search_text": {
+        "kind": "Fulltext",
+        "relationship": false,
+        "labels": [
+          "Claim",
+          "Question"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "claim_id_key": {},
+      "question_id_key": {},
+      "reply_id_key": {},
+      "search_embedding": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 384
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
+      "search_text": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "fulltext.analyzer": {
+              "t": "string",
+              "v": "standard-no-stop-words"
+            },
+            "fulltext.eventually_consistent": {
+              "t": "bool",
+              "v": false
+            }
+          }
+        }
+      }
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

@@ -141,8 +141,7 @@ them locally.
 ## 5. Syncing
 
 **What each side has:** because each author numbers their own changes 1, 2, 3
-… with no gaps, a machine's state is one number per author (at most about 20
-numbers). On connecting, both sides send that list. Each then sends the
+… with no gaps, a machine's state is one number per author. On connecting, both sides send that list. Each then sends the
 changes the other is missing, in `seq` order per author, then the two stay
 connected and forward each new change.
 
@@ -173,8 +172,9 @@ taken by a different graph, and from then on `use_context` switches to it like
 any other. There is no separate tool for leaving: `delete_context` removes the
 copy from this machine.
 
-**Size:** at about 1 KB per change, 100,000 changes is about 100 MB, fine for
-20 people. Compacting the log is out of scope.
+**Size:** a change was measured at 6.8 KB in the log on 7 Dec 2026, most of it
+the post-quantum signature, so 100,000 changes is about 680 MB. Compacting the
+log is out of scope.
 
 ## 6. Members and roles
 
