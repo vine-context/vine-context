@@ -573,7 +573,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       </div>
       <div style={{ paddingInline: "var(--squonk-spacing-md)", paddingBlockEnd: "var(--squonk-spacing-sm)" }}>
         <div style={{ maxWidth: COLUMN, marginInline: "auto" }}>
-          <VStack gap="xs">
+          <VStack gap="sm">
             {loading && <Progress label="Loading the chat model" value={loading.value} note={loading.note} />}
             <Block bordered radius="lg" padding="xs" background="surface">
               <HStack gap="xs" align="end">
@@ -599,13 +599,13 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 <IconButton icon={<SendIcon />} label="Send" variant="primary" disabled={busy || !loaded || !draft.trim()} onClick={() => void send()} />
               </HStack>
             </Block>
-            <HStack gap="xs" justify="center" align="center" wrap>
+            <HStack gap="sm" justify="center" align="center" wrap>
               {/* The model in use is a button, where it is said: one press changes it. */}
               <Button variant="secondary" aria-label={`Chat model: ${provider.label}. Change it`} onClick={onModel}>
                 <ChatIcon /> {provider.label} <ChevronDownIcon />
               </Button>
               <Text tone="muted" style={small}>
-                {harnessed ? "Replies freely, records what is worth keeping" : "Uses the context's tools"}
+                {harnessed ? "Replies freely, records what is worth keeping" : "Reads and records in this context"}
               </Text>
               {config.kind === "webllm" && (
                 <LinkButton style={small} onClick={onModel}>

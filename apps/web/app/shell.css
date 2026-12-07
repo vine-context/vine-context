@@ -5,6 +5,10 @@ body,
   height: 100%;
   margin: 0;
 }
+/* The component library pads the body, which made the page taller and wider than the window and cut that much off the bottom and right. */
+body {
+  padding: 0;
+}
 html,
 body {
   overflow: hidden;
