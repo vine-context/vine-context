@@ -308,6 +308,46 @@ So a team that can't put its notes into someone else's service can still share t
 
 Each is explained in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#limits).
 
+## Roadmap
+
+**Custom graph shapes.** Planned, and not in a release yet.
+
+Today every context has one shape, Claims and Questions, defined by the configuration in [`models/temporal-claims`](models/temporal-claims). The plan is to let a group describe its own shape the same way and share it as it shares a context now: peer to peer, signed, a full copy for every member.
+
+- **Your own nodes and relationships.** A shape names the kinds of thing a context holds, such as tasks, decisions, risks or customers, and how they link.
+- **Meaning in plain language.** Every node, property and relationship carries a description in ordinary words. Agents read it to know what belongs where and what a link means, so a new shape needs no code.
+- **Roles and permissions in configuration.** The same file says what each role may do, such as admin, edit and read, for each kind of node and relationship. Every member's copy checks each signed change against it, so the rules hold with no server to enforce them.
+- **Changed in place, not built up.** Claims and Questions only grows: nothing is edited, and a newer claim replaces an older one. A custom shape holds records that are updated where they are, such as a task's status or its owner. Each update is still a signed change that syncs to everyone.
+
+A sketch of the idea, not a final format. It follows [`model.yaml`](models/temporal-claims/model.yaml), with permissions added:
+
+```yaml
+name: project-tracker
+title: Project tracker
+description: >-
+  The work a team has on, who owns each piece and what blocks it.
+
+nodes:
+  Task:
+    description: >-
+      One piece of work with an owner and a status. Update it as the
+      work moves; don't add a second task for the same work.
+    properties:
+      title:  { type: string, required: true }
+      status: { type: string, description: todo, doing or done }
+      owner:  { type: string, description: Who is doing it }
+
+relationships:
+  BLOCKS:
+    description: The first task has to finish before the second can start.
+    from: [Task]
+    to: [Task]
+
+permissions:
+  Task:   { create: edit, update: edit, delete: admin }
+  BLOCKS: { create: edit, delete: edit }
+```
+
 ## More documentation
 
 | Document | What it covers |
