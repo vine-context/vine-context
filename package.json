@@ -80,10 +80,10 @@
     "vitest": "^5.1.2"
   },
   "optionalDependencies": {
-    "vine-context-embedder-darwin-arm64": "0.1.1",
-    "vine-context-embedder-darwin-x64": "0.1.1",
-    "vine-context-embedder-linux-arm64": "0.1.1",
-    "vine-context-embedder-linux-x64": "0.1.1",
-    "vine-context-embedder-win32-x64": "0.1.1"
+    "vine-context-embedder-darwin-arm64": "0.1.2",
+    "vine-context-embedder-darwin-x64": "0.1.2",
+    "vine-context-embedder-linux-arm64": "0.1.2",
+    "vine-context-embedder-linux-x64": "0.1.2",
+    "vine-context-embedder-win32-x64": "0.1.2"
   }
 }
