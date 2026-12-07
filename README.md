@@ -257,7 +257,6 @@ More queries to try, including *what did the team believe on the Monday evening,
 
 - The signed change log the store was built from: [`examples/data/hosts/vine-entry/changes.jsonl`](examples/data/hosts/vine-entry/changes.jsonl).
 - The script that makes both: [`scripts/make-examples.ts`](scripts/make-examples.ts) (`npm run examples`).
-- The worked example from a real incident: [`examples/real-case/graphs/gitlab-outage`](examples/real-case/graphs/gitlab-outage), copied out with `npx vine-context example --real /tmp/gitlab-outage`. What it is and what it shows: [docs/REAL-CASE.md](docs/REAL-CASE.md).
 
 **Your own contexts** live in `~/.local/share/vine-context/` (set `VINE_DATA_DIR` to move it): `graphs/<name>` is the Relate store, and `hosts/<name>/changes.jsonl` is its change log. [More detail](docs/HOW-IT-WORKS.md#files-on-your-machine).
 
