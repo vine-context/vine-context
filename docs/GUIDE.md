@@ -1,6 +1,6 @@
 # Using Vine Context
 
-Day-to-day use, once the [setup](../README.md#set-it-up) works. You talk to your agent in plain words; the tool names are given in brackets for reference.
+Day-to-day use, once the [setup](../README.md#setup-and-run) works. You talk to your agent in plain words; the tool names are given in brackets for reference.
 
 Back to the [README](../README.md).
 

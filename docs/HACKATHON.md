@@ -11,7 +11,7 @@ Back to the [README](../README.md).
 1. **Set it up.** One command, and an AI agent that can start a local MCP server. It installs the `vine` command, adds the plugin to Claude Code and Codex, prints the lines to paste for any other agent, and checks the machine and its network. The commands for macOS, Linux and Windows are in the [README's quick start](../README.md#quick-start).
 2. **Start a group.** Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. One person starts a context and invites the others, and what anyone records reaches everyone ([README](../README.md#start-a-group), with things to try together).
 3. **Or look first, with no agent.** `npx vine-context demo` (or `vine demo` after the installer) replays an example between four members in one process, and shows it in your browser. With Node 20 or later it needs nothing installed, and it touches nothing of yours ([README](../README.md#look-first-with-no-agent)).
-4. **Open the Relate store yourself.** It is a directory store that ships in the package and the repo, at [`examples/data/graphs/vine-entry`](../examples/data/graphs/vine-entry). `npx vine-context example /tmp/vine-entry` copies it out, and [Relate's CLI](https://relatedb.ai/docs/get-started/install/) opens the copy. [Ten queries to try](RELATE.md#explore-the-example-store), from *where did the team disagree?* to *what does the last decision rest on, and does it all still stand?*
+4. **Open the Relate store yourself.** It is a directory store that ships in the package and the repo, at [`examples/data/graphs/vine-entry`](../examples/data/graphs/vine-entry). Install [Relate's CLI](https://relatedb.ai/docs/get-started/install/) first (`curl -sSfL https://relatedb.ai/install.sh | bash`). Then `npx vine-context example /tmp/vine-entry` copies the store out, and `relate -d /tmp/vine-entry` opens the copy. [Ten queries to try](RELATE.md#explore-the-example-store), from *where did the team disagree?* to *what does the last decision rest on, and does it all still stand?*
 5. **See what was measured:** [MEASURED.md](MEASURED.md) has two measurements you can rerun, and what they don't show.
 6. **Read how Relate is used:** [README](../README.md#how-it-uses-relate) for the short form, [RELATE.md](RELATE.md) for each feature and its Cypher. The README also says [why Relate rather than Neo4j server](../README.md#why-relate-rather-than-neo4j-server).
 7. **Watch the demo video:** two minutes, at [vine-context.org](https://vine-context.org/#video).
@@ -63,6 +63,7 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 ## Relate capabilities used
 
 - Embedded use from Node (`@relate/relate` 1.3.0), in **directory mode**
+- The WebAssembly build (`@relate/relate-wasm` 1.4.0) in the browser app, with a persistent store in the browser's private file storage (OPFS)
 - Uniqueness constraints
 - A vector index and a full-text index across two labels
 - Hybrid retrieval: `SEARCH … COMBINE (VECTOR …, FULLTEXT …) USING WRRF` (the `hybrid-search` preview)
@@ -71,9 +72,11 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 - Transactions: `begin`, `commit`, `rollback`
 - The `relate` CLI, to inspect the sample store
 
+The two version numbers differ on purpose: Node embeds `@relate/relate` 1.3.0, and the browser app uses `@relate/relate-wasm` 1.4.0.
+
 ## Third-party tools
 
-[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), React, @squonkstack/ui, zod, yaml, esbuild, tsup, vitest. Public Nostr relays and STUN servers carry connection handshakes only.
+[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), React, @squonkstack/ui, zod, yaml, esbuild, tsup, vitest. In the browser app: [`@relate/relate-wasm`](https://www.npmjs.com/package/@relate/relate-wasm), [WebLLM](https://github.com/mlc-ai/web-llm) (optional chat models on WebGPU) and [transformers.js](https://github.com/huggingface/transformers.js) (search embeddings). Public Nostr relays and STUN servers carry connection handshakes only.
 
 ## AI tools
 

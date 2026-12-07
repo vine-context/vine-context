@@ -8,6 +8,8 @@
 
 **Vine Context.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
+**Judge path:** (1) `npx vine-context demo` (2) install the Relate CLI with `curl -sSfL https://relatedb.ai/install.sh | bash` (3) `npx vine-context example /tmp/vine-entry` and the query in [Where the data lives](#where-the-data-lives). Or open the browser app, with nothing to install: [app.vine-context.org](https://app.vine-context.org/).
+
 ## Quick start
 
 You need an AI agent that can start a local MCP server, such as Claude Code, Codex, Cursor, VS Code with Copilot or Gemini CLI ([which agents](#which-agents-it-works-with)).
@@ -44,7 +46,7 @@ All of them run the same setup. It goes through seven steps, says what it found 
 
 | If you want to… | Go to |
 |---|---|
-| Install it | [Quick start](#quick-start), then [Set it up](#set-it-up) |
+| Install it | [Quick start](#quick-start), then [Set it up](#setup-and-run) |
 | Try it with other people | [Start a group](#start-a-group) |
 | See an example first | [Look first, with no agent](#look-first-with-no-agent) |
 | See how Relate is used | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
@@ -80,7 +82,7 @@ It keeps working offline, and when the person who created it is away.
 
 ## How it uses Relate
 
-- **Mode: directory.** Each context is one Relate directory store, embedded in a Node process with [`@relate/relate`](https://github.com/relatedb/relate). Nothing is deployed.
+- **Mode: directory.** Each context is one Relate directory store, embedded in a Node process with [`@relate/relate`](https://github.com/relatedb/relate). In the browser app, the same model runs on Relate's WebAssembly build. Nothing is deployed.
 - **Why this mode.** A shared context outlives every agent session and is written all day, so it needs a durable store with a write-ahead log. An in-memory graph would lose the team's knowledge when the process stops. A single file suits shipping a snapshot, not a store that many sessions write through one long-lived process. A directory can also be opened by anyone with Relate's own CLI.
 - **What the graph models.** `Claim`, `Question` and `Reply` nodes, linked by `SUPPORTS`, `CONTRADICTS`, `REPLACES`, `ANSWERS`, `ABOUT` and `REPLIES_TO`. Every node and relationship records when it entered the graph and who recorded it, so any read can answer *as of* a past moment. Nothing is deleted.
 - **Every member has their own Relate store.** Each one is built by applying the same log of signed changes, so the same changes give the same graph on every machine, whatever order they arrived in.
@@ -104,7 +106,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 **Where a Neo4j server would fit better.** Relate holds the whole graph in memory, and its documentation points to a client/server or clustered database when many processes must write to one store or the data outgrows one machine. A context is small ([Limits](#limits)), and Vine's sharing happens above the database, so neither applies.
 
-## Set it up
+## Setup and run
 
 You need an AI agent that can start a local MCP server. The [Quick start](#quick-start) commands install Vine, and all of them run the same `vine setup`:
 
@@ -178,7 +180,7 @@ Vine is tested with Claude Code and Codex. The lines for the others follow each 
 
 ## Start a group
 
-Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. Everyone [sets it up](#set-it-up) first. Then:
+Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. Everyone [sets it up](#setup-and-run) first. Then:
 
 1. **One person starts a context.** *"Start a context called team-dinner."* It saves all claims and questions from the chat. To keep it to one subject, say so: *"Start a context called team-dinner, only for planning Friday's dinner."*
 2. **They invite each person.** *"Invite [their name] to this context."* The agent gives a line to send to that person privately: `/vine-context:join vine1_…`. A code is for one person, so ask for one each.
@@ -222,9 +224,20 @@ The browser page that opens is Craig's view:
 
 **To put your own agent into the example,** set it up first, then run `vine demo --join`. It meets the members through the public Nostr relays and prints a join line. Paste that into your agent: it joins as a fifth member with its own full copy, and what it records appears in the browser page a moment later. Then ask it *"What did the team believe on the Monday evening, before it changed its mind?"* or *"What does the decision to make this the example story rest on, and does it all still stand?"*
 
+## Try it in a browser tab
+
+**[app.vine-context.org](https://app.vine-context.org/)** runs the whole thing in your browser: no install, no account, no server. Each context is a Relate store inside the page, built from Relate's **WebAssembly** build (`@relate/relate-wasm`) and kept in the browser's private file storage. "Explore the demo" opens the example graph with nothing downloaded. "Start fresh" lets you start a context, or join one from a code, and peers connect over WebRTC just as the command-line version does.
+
+Differences from the command-line version: the WASM build has no transactions or hybrid search yet, so the app does those two things in JavaScript; chat needs a key or a WebGPU model (see [AI tools](docs/HACKATHON.md#ai-tools)).
+
 ## Where the data lives
 
 **The example store is in this repo**, at [`examples/data/graphs/vine-entry`](examples/data/graphs/vine-entry). It is an ordinary Relate directory store, so [Relate's CLI](https://relatedb.ai/docs/get-started/install/) opens it. Work on a copy, because Relate rewrites a store's files when it opens one. This makes the copy, from the npm package or from a clone:
+
+```bash
+# one-time: the Relate CLI (macOS/Linux; Windows: irm https://relatedb.ai/install.ps1 | iex)
+curl -sSfL https://relatedb.ai/install.sh | bash
+```
 
 ```bash
 npx vine-context example /tmp/vine-entry

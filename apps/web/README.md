@@ -1,9 +1,14 @@
 # Vine Context in a browser tab
 
-Work in progress. This folder builds vine for a browser with nothing under
-`src/` changed: the bundler points each Node part that vine imports at a
-stand-in in `platform/`. The page is hosted as static files and everything
-else runs on the visitor's computer: their contexts, search, and chat.
+The browser app at [app.vine-context.org](https://app.vine-context.org/). This
+folder builds vine for a browser with nothing under `src/` changed: the bundler
+points each Node part that vine imports at a stand-in in `platform/`. The page
+is hosted as static files and everything else runs on the visitor's computer:
+their contexts, search, and chat.
+
+For what the app does, see the main README,
+[Try it in a browser tab](../../README.md#try-it-in-a-browser-tab). To build and
+serve it on your machine, see [Run it](#run-it). Developer notes follow.
 
 ## The app
 
