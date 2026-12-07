@@ -101,6 +101,9 @@ The example is the building of this project: four people, 15 to 25 Nov 2026, and
 Install [Relate's CLI](https://relatedb.ai/docs/get-started/install/), then work on a copy, because Relate rewrites a store's files when it opens one. This makes the copy, from the npm package or from a clone of this repo:
 
 ```bash
+# one-time: the Relate CLI (macOS/Linux; Windows: irm https://relatedb.ai/install.ps1 | iex)
+curl -sSfL https://relatedb.ai/install.sh | bash
+
 npx vine-context example /tmp/vine-entry
 ```
 
