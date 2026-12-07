@@ -6,7 +6,7 @@
   "commit_ts": 6,
   "node_parts": [
     {
-      "path": "nodes/0-262144-91f6d113988ca03ba015402ee72058c7.parquet",
+      "path": "nodes/0-262144-2b801f0e27767d298935284fa12c34c3.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 1,

@@ -65,11 +65,11 @@ export const REAL_STEPS: RealStep[] = [
   // Before: what the setup relied on. [2], "Broken recovery procedures" and the root causes.
   {
     who: P, at: jan("17:00"), tool: "add_claim", as: "enough",
-    args: { text: "The backup procedures in place are enough for the GitLab.com database, so Azure disk snapshots are not enabled on the database servers", source: `${S2} (root cause analysis)` },
+    args: { text: "The backups in place are enough, so the database servers get no Azure disk snapshots", source: `${S2} (root cause analysis)` },
   },
   {
     who: P, at: jan("17:01"), tool: "add_claim", as: "dump",
-    args: { text: "A pg_dump of the GitLab.com database runs once every 24 hours and is uploaded to S3", source: `${S2} (Broken recovery procedures)`, supports: ["@enough"] },
+    args: { text: "A pg_dump of the database runs every 24 hours and is uploaded to S3", source: `${S2} (Broken recovery procedures)`, supports: ["@enough"] },
   },
   {
     who: P, at: jan("17:02"), tool: "add_claim", as: "lvm",
@@ -142,7 +142,7 @@ export const REAL_STEPS: RealStep[] = [
   {
     // ~
     who: B, at: jan("23:45"), tool: "add_claim", as: "empty",
-    args: { text: "There is no recent pg_dump backup: the backup files are only a few bytes each and the S3 bucket is empty", source: `${S1} (Problems encountered)`, replaces: ["@dump"], answers: ["@where"] },
+    args: { text: "No recent pg_dump backup exists: files of a few bytes, and an empty S3 bucket", source: `${S1} (Problems encountered)`, replaces: ["@dump"], answers: ["@where"] },
   },
 
   // 1 Feb: recovery. Times are the notes'.
