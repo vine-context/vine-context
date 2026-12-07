@@ -110,7 +110,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 You need an AI agent that can start a local MCP server. The [Quick start](#quick-start) commands install Vine, and all of them run the same `vine setup`:
 
-- **The installer, on macOS and Linux (arm64 and x64),** downloads the bundle for your platform from the latest GitHub release: about 85 MB, 235 MB unpacked, with its own Node. It checks the sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it and runs `vine setup`. If `~/.local/bin` is not on your PATH, it prints the line to add. [`scripts/install.sh`](scripts/install.sh)
+- **The installer, on macOS and Linux (arm64 and x64),** downloads the bundle for your platform from the latest GitHub release: about 87 to 97 MB depending on the platform, 235 MB unpacked, with its own Node. It checks the sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it and runs `vine setup`. If `~/.local/bin` is not on your PATH, it prints the line to add. [`scripts/install.sh`](scripts/install.sh)
 - **The installer, on Windows x64** (Windows PowerShell 5.1 or PowerShell 7), does the same with a zip. It unpacks it to `%LOCALAPPDATA%\vine-context` and adds its `bin` folder to your user PATH, with no administrator rights. [`scripts/install.ps1`](scripts/install.ps1)
 - **`npx vine-context setup`** works on any platform with Node 20 or later.
 
@@ -127,7 +127,7 @@ Setup has seven steps. Each one checks what is already there and only fixes what
 | 3. Your name | Confirms the name other members will see |
 | 4. This machine | Runs the `vine doctor` checks, and lists only the ones that need a look |
 | 5. Your network | Checks whether machines can connect to yours directly |
-| 6. A TURN server | Offers to set one up, only if the network looks like it needs one |
+| 6. A TURN server (a relay, for when two machines can't connect directly) | Offers to set one up, only if the network looks like it needs one |
 | 7. Syncing after a restart | On macOS, offers to keep your contexts syncing after you log in |
 
 It ends with three things: a summary of how the steps went, what to do next, and the lines to paste into any agent other than Claude Code and Codex.
@@ -200,7 +200,7 @@ Things to try together:
 
 Any subject works where people know different things and may disagree: where to hold a team dinner, which library to pick, what goes into a release, why something broke.
 
-**If two machines don't connect,** run `vine doctor` on each. Most home, office and café networks connect directly. Some corporate networks, guest Wi-Fi and phone hotspots need a TURN server, which `vine setup` offers to set up: [do I need a TURN server?](docs/GUIDE.md#do-i-need-a-turn-server) If a join gets no answer, see [if a join fails](docs/GUIDE.md#if-a-join-fails).
+**If two machines don't connect,** run `vine doctor` on each. Most home, office and café networks connect directly. Some corporate networks, guest Wi-Fi and phone hotspots need a TURN server (a relay that passes the traffic on when a direct connection is impossible), which `vine setup` offers to set up: [do I need a TURN server?](docs/GUIDE.md#do-i-need-a-turn-server) If a join gets no answer, see [if a join fails](docs/GUIDE.md#if-a-join-fails).
 
 The agent only gets the model's tools (`add_claim`, `ask_question`, `link`, `search`, `beliefs`, `conflicts`, `basis` and so on), never raw Cypher. Join codes, roles, undo and removing someone are covered in [the guide](docs/GUIDE.md).
 
@@ -258,7 +258,7 @@ More queries to try, including *what did the team believe on the Monday evening,
 
 | Question | Result |
 |---|---|
-| Do copies end up the same when members come and go, and write while apart? | In 100 runs of five members, with 11,941 changes (5,683 written offline) and 1,858 comings and goings, all five copies ended identical every time. They agreed a median of 1.8 seconds after everyone was back |
+| Do copies end up the same when members come and go, and write while apart? | In 100 runs of five members, with 11,954 changes (5,741 written offline) and 1,864 comings and goings, all five copies ended identical every time. They agreed a median of 2.9 seconds after everyone was back |
 | How much of the example story can one person answer alone? | Of 18 questions a teammate would ask, the best any one of the four can answer from their own notes is 8, and between them they hold 8 answers that are out of date. The shared graph answers all 18 |
 
 Both can be rerun (`npm run bench:churn`, `npm run bench:recall`). [docs/MEASURED.md](docs/MEASURED.md) says how each was done and what it does not show.

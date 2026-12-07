@@ -15,4 +15,23 @@ const TEST_PAGES = ["bench.html", "selftest.html", "chattest.html"];
 for (const f of readdirSync(out, { recursive: true })) if (f.endsWith(".map") || TEST_PAGES.includes(f)) rmSync(join(out, f));
 // Pages serves the files as they are, with no Jekyll pass over them.
 writeFileSync(join(out, ".nojekyll"), "");
+// So a search engine and a mistyped address get an answer of the app's own, not the host's generic page.
+writeFileSync(join(out, "robots.txt"), "User-agent: *\nAllow: /\n");
+writeFileSync(
+  join(out, "404.html"),
+  `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Page not found – Vine Context</title>
+</head>
+<body style="max-width:40rem;margin:4rem auto;padding:0 1.5rem;font-family:system-ui,sans-serif;line-height:1.6">
+<h1>Page not found</h1>
+<p>There is nothing at this address. Open the <a href="https://app.vine-context.org/">Vine Context app</a>, or read the <a href="https://github.com/vine-context/vine-context#readme">README on GitHub</a>.</p>
+</body>
+</html>
+`,
+);
 console.log(`site: ${readdirSync(out, { recursive: true }).length} files in ${out}`);

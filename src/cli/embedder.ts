@@ -12,7 +12,7 @@ const EMBEDDER_USAGE = `Usage:
       [--header K=V ...] [--auth-header NAME] [--auth-scheme S] [--query-prefix S] [--document-prefix S]
       [--batch N] [--store keychain|file|env|none] [--key-env VAR] [--use]
                                       Save a profile for an embedding service (asks for the key, unless --store env or none)
-  vine embedder use NAME|auto|hash|bge-small|minilm
+  vine embedder use NAME|auto|hash|bge-small
                                       Use a saved profile, or a built-in embedder, when VINE_EMBEDDER isn't set
   vine embedder test [NAME]           Send one text and report the vector length and time
   vine embedder remove NAME           Delete a profile and the key it kept here

@@ -18,12 +18,12 @@ Each run is a process of its own, which starts five hosts. They join with real j
 |---|---|
 | Runs | 100 |
 | Runs where all five copies ended identical | **100** |
-| Changes written | 11,941, of which 5,683 while their author was offline |
-| Times a member went offline or came back | 1,858 |
-| Writes a copy refused | 29 |
-| Time from everyone coming back to every copy agreeing | median 1.8 s, 95th percentile 3.6 s, longest 5.1 s |
+| Changes written | 11,954, of which 5,741 while their author was offline |
+| Times a member went offline or came back | 1,864 |
+| Writes a copy refused | 39 |
+| Time from everyone coming back to every copy agreeing | median 2.9 s, 95th percentile 6.0 s, longest 53.9 s |
 
-Run on 27 Nov 2026 on a Mac (macOS, arm64, Node 22.17) with seed 1. The full results are in [`measured/churn.json`](measured/churn.json).
+Run on 7 Dec 2026 with vine 0.3.2 on a Mac (macOS, arm64, Node 22.17) with seed 1. One run took 53.9 s to agree; the other 99 took 8.4 s or less. An earlier run of the same measurement, on 27 Nov before the sync protocol changed and signatures became post-quantum, had a median of 1.8 s and a longest of 5.1 s. The full results are in [`measured/churn.json`](measured/churn.json).
 
 **What it does not show.** The five hosts share one machine and one clock, and their links never cross a real network, so this says nothing about NAT, relays or slow links. A context is sized for about 20 members, and this used five. With all 100 runs inside one process, new members cannot connect for a while after about 80 of them. No copies differ, and it does not happen with a process for each run, which is how hosts run, but what a host does after thousands of links in one lifetime has not been looked into. The writes are random, not a team's real work.
 

@@ -41,7 +41,7 @@ Environment:
   VINE_CONTEXT     The context a new chat starts with when its folder has none linked (default: none; the agent asks)
   VINE_CHAT        The chat's id, to remember its context (default: Claude Code's session id)
   VINE_DATA_DIR    Where contexts live (default: ~/.local/share/vine-context)
-  VINE_EMBEDDER    How search turns text into vectors: auto (default: bge-small when its package works here, else hash), hash, bge-small, minilm once built with \`npm run build:embedder\`,
+  VINE_EMBEDDER    How search turns text into vectors: auto (default: bge-small when its package works here, else hash), hash, bge-small,
                    openai or ollama (an OpenAI-compatible service; the text is sent there), or a profile saved with \`vine embedder add\`. Unset: what \`vine embedder use\` chose, else auto
   VINE_EMBEDDER_MODEL, _BASE_URL, _DIMENSIONS, _API_KEY, _HEADERS (JSON), _AUTH_HEADER, _AUTH_SCHEME, _QUERY_PREFIX, _DOCUMENT_PREFIX, _BATCH
                    Settings for openai, ollama or a profile; they override the profile's. Also read: OPENAI_API_KEY and OPENAI_BASE_URL (openai), OLLAMA_HOST (ollama).
