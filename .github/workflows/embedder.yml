@@ -63,7 +63,7 @@ jobs:
           target="${{ matrix.target }}"
           if [ -n "$target" ]; then rustup target add "${target%%.*}"; fi
       - if: matrix.glibc
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: zig and cargo-zigbuild
