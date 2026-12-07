@@ -33,6 +33,19 @@ interface Saved {
 }
 
 export class InUse extends Error {}
+/** The browser won't keep files for this page at all, as in a private window. */
+export class NoStorage extends Error {}
+
+/** Why a profile's files couldn't be opened: another tab holds them, or the browser keeps none here. */
+export function cannotOpen(e: unknown): Error {
+  const { name, message } = e as { name?: string; message?: string };
+  const detail = message ? ` (${message})` : "";
+  // The one error a browser gives for a file another tab holds open.
+  if (name === "NoModificationAllowedError") return new InUse(`This browser profile is already open in another tab${detail}.`);
+  return new NoStorage(
+    `This browser window can't keep Vine's graph on this computer, which is usual in a private window. Open the page in an ordinary window${detail}.`,
+  );
+}
 
 const DB = "vine-saved";
 const idb = () =>
@@ -126,7 +139,7 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
   try {
     slots = await openSlots(name);
   } catch (e) {
-    throw new InUse(`This browser profile is already open in another tab (${(e as Error).message}).`);
+    throw cannotOpen(e);
   }
 
   const found = slots.map(read);
