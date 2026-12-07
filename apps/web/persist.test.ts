@@ -210,3 +210,21 @@ describe("saved files across page loads", () => {
     await expect(page.persist.saveEverywhere()).rejects.toThrow(/couldn't save/);
   });
 });
+
+describe("why a profile's files couldn't be opened", () => {
+  it("says another tab has them only for the error a held file gives", async () => {
+    const { cannotOpen, InUse } = await import("./platform/persist.js");
+    const e = cannotOpen(Object.assign(new Error("in use"), { name: "NoModificationAllowedError" }));
+    expect(e).toBeInstanceOf(InUse);
+    expect(e.message).toContain("already open in another tab");
+  });
+
+  it("says the window keeps no files for anything else, as a private window gives", async () => {
+    const { cannotOpen, NoStorage } = await import("./platform/persist.js");
+    // What WebKit answers in a window that keeps nothing.
+    const e = cannotOpen(Object.assign(new Error("The operation failed for an unknown transient reason"), { name: "UnknownError" }));
+    expect(e).toBeInstanceOf(NoStorage);
+    expect(e.message).toContain("private window");
+    expect(e.message).not.toContain("another tab");
+  });
+});
