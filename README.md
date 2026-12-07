@@ -60,7 +60,7 @@ Everything else is under [More documentation](#more-documentation).
 
 ## Use case
 
-When a few people work on the same thing with their own AI agents, each agent learns things the others never see. Findings get repeated. Contradictions go unnoticed: one person is sure a failed payment has blocked CI, while another has found it was a spending limit. A decision outlives the reason it was made, and a week later nobody can say what the team believed when it made a call.
+I kept watching people collaborate by working all day on their own with their Claudes, then having a meeting where they threw artifacts at each other. Each agent learns things the others never see. Findings get repeated. Contradictions go unnoticed: one person is sure a failed payment has blocked CI, while another has found it was a spending limit. A decision outlives the reason it was made, and a week later nobody can say what the team believed when it made a call.
 
 The example in this repo is such a team: four people building this project for the hackathon, from 15 to 25 Nov 2026. The decisions, the changes of mind and the things that broke are the ones this project really went through. The cast is made up: Craig, Craigslist, Craigosaurus Rex and Craiginator are all the one Craig who built it with his agents.
 
