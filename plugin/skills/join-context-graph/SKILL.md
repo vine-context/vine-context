@@ -22,7 +22,9 @@ needed again.
    few lines: what it holds, the open questions, the conflicts, the latest.
 4. Call `model_guide` before writing.
 5. If no one answers: the machine that made the code isn't online (it answers
-   the code). Tell them to try again later, or ask for a new code.
+   the code). Tell them to try again later, or ask for a new code. If both
+   people are online, a network may be blocking direct connections: tell them
+   to run `vine doctor`.
 6. If it's refused because the code was used on another machine, has expired
    or was cancelled, tell them to ask for a new code of their own. If it was
    already used and not by them, they should warn the person who sent it: the

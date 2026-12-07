@@ -11,6 +11,7 @@ Back to the [README](../README.md).
 - [Where the views show](#where-the-views-show)
 - [Share a context](#share-a-context)
 - [Join codes](#join-codes)
+- [If a join fails](#if-a-join-fails)
 - [A chat's contexts](#a-chats-contexts)
 - [Questions have threads](#questions-have-threads)
 - [What a sync tells you](#what-a-sync-tells-you)
@@ -251,6 +252,15 @@ Each code is for one person's machine.
 - An unused code expires after 24 hours (*"invite Sam, valid for a week"* changes that).
 - The contexts panel’s *People* tab and `sharing` (action `status`) list the invites. *Cancel*, or `manage_member` with `revoke_invite`, stops one working.
 - A code isn't needed again. A joined context is on the member's machine, so *"use the incident-42 context"* brings it back in any later chat.
+
+## If a join fails
+
+| You see | Likely cause | Do this |
+|---|---|---|
+| "No answer. The person who invited you isn't online" | The inviter's machine is off, asleep or has no agent running; or the code expired (24 hours by default) or was cancelled; or one of you is on a network that blocks direct connections | Ask them to open their agent and check `vine status --context NAME`. Run `vine doctor` on both machines. If the network is the cause, try from another network, or from the [browser app](https://app.vine-context.org/). |
+| The code was already used | Join codes are single-use | Ask for a new code. If you didn't use it, tell the sender it may have leaked. |
+| `vine doctor` says "this network will likely need TURN" | UDP is blocked, or the network uses a strict (symmetric) NAT | See [Do I need a TURN server?](#do-i-need-a-turn-server) |
+| Both of you are on the same machine (testing) | Unreachable STUN servers can slow or block local joins | Set `VINE_ICE=` (empty), stop the host (`vine host stop --context NAME`), and try again. |
 
 ## A chat's contexts
 

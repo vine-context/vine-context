@@ -198,7 +198,7 @@ Things to try together:
 
 Any subject works where people know different things and may disagree: where to hold a team dinner, which library to pick, what goes into a release, why something broke.
 
-**If two machines don't connect,** run `vine doctor` on each. Most home, office and café networks connect directly. Some corporate networks, guest Wi-Fi and phone hotspots need a TURN server, which `vine setup` offers to set up: [do I need a TURN server?](docs/GUIDE.md#do-i-need-a-turn-server)
+**If two machines don't connect,** run `vine doctor` on each. Most home, office and café networks connect directly. Some corporate networks, guest Wi-Fi and phone hotspots need a TURN server, which `vine setup` offers to set up: [do I need a TURN server?](docs/GUIDE.md#do-i-need-a-turn-server) If a join gets no answer, see [if a join fails](docs/GUIDE.md#if-a-join-fails).
 
 The agent only gets the model's tools (`add_claim`, `ask_question`, `link`, `search`, `beliefs`, `conflicts`, `basis` and so on), never raw Cypher. Join codes, roles, undo and removing someone are covered in [the guide](docs/GUIDE.md).
 

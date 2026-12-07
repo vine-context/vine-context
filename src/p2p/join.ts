@@ -84,7 +84,7 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
           new Error(
             answered
               ? "Reached the person who invited you, but the connection didn't finish. Your network or theirs may block direct connections: one of you can set a TURN server (run `vine turn set`, or ask your agent to set one) and try again."
-              : "No answer. The person who invited you isn't online right now (their machine answers the code), or the code has expired or was cancelled. Try again later, or ask them for a new code.",
+              : "No answer. The person who invited you isn't online right now (their machine answers the code), or the code has expired or was cancelled. Try again later, or ask them for a new code. If you are both online, your network may be blocking direct connections: run `vine doctor`.",
           ),
         ),
       timeoutMs,
