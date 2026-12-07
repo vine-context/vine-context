@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/images/vine-context-logo.svg" alt="Vine Context: Shared Graphs" width="460"></h1>
+<h1 align="center"><img src="docs/images/vine-context-logo.svg" alt="Vine Context" width="460"></h1>
 
 <p align="center"><a href="https://github.com/vine-context/vine-context/actions/workflows/ci.yml"><img src="https://github.com/vine-context/vine-context/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a></p>
 
@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://vine-context.org/#video"><img src="docs/images/demo-video.jpg" alt="Watch Vine Context in two minutes: a demo video with Claude Code, Codex and Relate" width="720"></a></p>
 
-**Vine Context – P2P Shared Context Graphs.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
+**Vine Context.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
 ## Quick start
 
