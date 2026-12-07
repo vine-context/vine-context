@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "One Relate graph of dated claims and open questions for a team and their AI agents, peer to peer. Every member keeps a full copy, synced whenever they're online.",
   "license": "Apache-2.0",
   "types": "./types/index.d.ts",

@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Vine Context. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
