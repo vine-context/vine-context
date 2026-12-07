@@ -201,18 +201,18 @@ function ConnectionCard() {
         {check?.strict && !checking && check.relay?.ok && <Text tone="muted">This network blocks most direct links, so links to members elsewhere go through the relay.</Text>}
         {check?.relay && !checking && !check.relay.ok && (
           <Alert tone="warning" variant="tinted">
-            The relay didn't answer. Check its address, port, name and password.
+            The relay didn't answer. Check its address, port, username and password.
           </Alert>
         )}
         <form onSubmit={save}>
           <VStack gap="sm">
             <Heading level={3}>Relay</Heading>
             <Grid columns="minmax(0, 1fr) 7rem" gap="sm">
-              <TextField label="Server" placeholder="turn.example.org" value={host} onChange={(e) => setHost(e.target.value)} fullWidth autoComplete="off" />
+              <TextField label="Server" placeholder="turn.example.org" helperText="Leave empty unless a join fails behind a strict network." value={host} onChange={(e) => setHost(e.target.value)} fullWidth autoComplete="off" />
               <TextField label="Port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} fullWidth autoComplete="off" />
             </Grid>
             <Grid columns={2} gap="sm">
-              <TextField label="Name" value={username} onChange={(e) => setUsername(e.target.value)} fullWidth autoComplete="off" />
+              <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} fullWidth autoComplete="off" />
               <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="off" />
             </Grid>
             <Switch label="Reach the relay over TLS" helperText="For a relay that listens on a secure port, usually 5349 or 443." checked={tls} onChange={setTls} />

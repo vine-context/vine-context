@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f5f9f5" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0a120e" media="(prefers-color-scheme: dark)" />
@@ -42,6 +42,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:40rem;margin:4rem auto;padding:0 1.5rem;font-family:system-ui,sans-serif;line-height:1.6">
+        <h1>Vine Context</h1>
+        <p>A shared context of claims and questions, kept in your browser and synced peer to peer. No account and no server.</p>
+        <p>This app needs JavaScript. What it does, and the command-line version, are in the <a href="https://github.com/vine-context/vine-context#readme">README on GitHub</a>.</p>
+      </div>
+    </noscript>
     <script type="module" src="./app.js"></script>
   </body>
 </html>
