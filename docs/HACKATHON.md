@@ -14,7 +14,7 @@ Back to the [README](../README.md).
 4. **Open the Relate store yourself.** It is a directory store that ships in the package and the repo, at [`examples/data/graphs/vine-entry`](../examples/data/graphs/vine-entry). Install [Relate's CLI](https://relatedb.ai/docs/get-started/install/) first (`curl -sSfL https://relatedb.ai/install.sh | bash`). Then `npx vine-context example /tmp/vine-entry` copies the store out, and `relate -d /tmp/vine-entry` opens the copy. [Ten queries to try](RELATE.md#explore-the-example-store), from *where did the team disagree?* to *what does the last decision rest on, and does it all still stand?*
 5. **See what was measured:** [MEASURED.md](MEASURED.md) has two measurements you can rerun, and what they don't show.
 6. **Read how Relate is used:** [README](../README.md#how-it-uses-relate) for the short form, [RELATE.md](RELATE.md) for each feature and its Cypher. The README also says [why Relate rather than Neo4j server](../README.md#why-relate-rather-than-neo4j-server).
-7. **Watch the demo video:** two minutes, at [vine-context.org](https://vine-context.org/#video).
+7. **Watch the demo video:** two minutes, on [YouTube](https://youtu.be/q9FNN1g79Eg) or at [vine-context.org](https://vine-context.org/#video).
 
 ## The idea in one paragraph
 
@@ -102,5 +102,5 @@ Work done during the contest: the embedded Relate graph and its model, the chang
 - [x] Open-source licence (Apache-2.0)
 - [x] README with setup instructions anyone can follow
 - [x] A persistent Relate store in the repo
-- [ ] Demo video, two minutes at most, viewable without a login
-- [ ] Devpost entry, submitted before Fri 11 Dec 2026, 6:00 PM PST
+- [x] Demo video, two minutes at most, viewable without a login: [youtu.be/q9FNN1g79Eg](https://youtu.be/q9FNN1g79Eg)
+- [x] Devpost entry, submitted before Fri 11 Dec 2026, 6:00 PM PST: [devpost.com/software/vine-context](https://devpost.com/software/vine-context)
