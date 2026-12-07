@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2 (2026-12-07)
+
+### A clearer message when a join gets no answer
+
+When nobody answers a join code, the message now also says that a network may be blocking direct connections and to run `vine doctor`. The guide has a new section, "If a join fails".
+
+### One product name
+
+The product is called Vine Context everywhere. `vine --help`, the page titles, the package and plugin descriptions and the logo label no longer add "P2P Shared Context Graphs" as a second name.
+
 ## 0.3.1 (2026-12-06)
 
 ### The contexts panel and explorer open in the chat for a large context
