@@ -1,0 +1,171 @@
+{
+ "at": "2026-12-07T01:27:02.000Z",
+ "members": 20,
+ "pods": [
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s8"
+ ],
+ "holdMs": 0,
+ "embedder": "hash",
+ "padChars": 120,
+ "phases": [
+  {
+   "name": "join",
+   "joined": 20,
+   "of": 20,
+   "buildSeconds": 35.6,
+   "joinMs": {
+    "min": 3465,
+    "median": 3917,
+    "max": 5298
+   },
+   "retried": 0,
+   "failed": []
+  },
+  {
+   "name": "links",
+   "wantEach": 19,
+   "min": 19,
+   "max": 19,
+   "fullMesh": true,
+   "perMember": [
+    "s1:19",
+    "s2:19",
+    "s3:19",
+    "s4:19",
+    "s5:19",
+    "s6:19",
+    "s7:19",
+    "s8:19",
+    "s1:19",
+    "s2:19",
+    "s3:19",
+    "s4:19",
+    "s5:19",
+    "s6:19",
+    "s7:19",
+    "s8:19",
+    "s1:19",
+    "s2:19",
+    "s3:19",
+    "s4:19"
+   ],
+   "routes": {
+    "direct": 380
+   },
+   "unreachable": 0
+  },
+  {
+   "name": "one write to all",
+   "from": "s1",
+   "reached": 19,
+   "of": 19,
+   "latencyMs": {
+    "min": 41,
+    "median": 49,
+    "max": 58
+   }
+  },
+  {
+   "name": "one write to all",
+   "from": "s4",
+   "reached": 19,
+   "of": 19,
+   "latencyMs": {
+    "min": 42,
+    "median": 51,
+    "max": 59
+   }
+  },
+  {
+   "name": "load",
+   "targetPerSec": 2,
+   "writers": 20,
+   "written": 40,
+   "writeErrors": 0,
+   "errorSample": [],
+   "sendSeconds": 10,
+   "achievedPerSec": 4,
+   "everyCopyComplete": true,
+   "copiesComplete": 20,
+   "lowestCopy": 40,
+   "settleAfterLastWriteMs": 1624,
+   "deliveryMs": {
+    "p50": 729,
+    "p90": 1321,
+    "p99": 1591,
+    "max": 1660,
+    "samples": 760
+   },
+   "addClaimCallMsMedianAcrossWriters": 26,
+   "addClaimCallMsWorstP99": 36,
+   "bytesPerChange": 6813,
+   "hostRssMb": {
+    "max": 224
+   }
+  },
+  {
+   "name": "load",
+   "targetPerSec": 5,
+   "writers": 20,
+   "written": 100,
+   "writeErrors": 0,
+   "errorSample": [],
+   "sendSeconds": 16,
+   "achievedPerSec": 6.2,
+   "everyCopyComplete": true,
+   "copiesComplete": 20,
+   "lowestCopy": 100,
+   "settleAfterLastWriteMs": 2269,
+   "deliveryMs": {
+    "p50": 799,
+    "p90": 1563,
+    "p99": 2004,
+    "max": 2294,
+    "samples": 1900
+   },
+   "addClaimCallMsMedianAcrossWriters": 16,
+   "addClaimCallMsWorstP99": 26,
+   "bytesPerChange": 6813,
+   "hostRssMb": {
+    "max": 231
+   }
+  },
+  {
+   "name": "end",
+   "changesPerCopy": [
+    163
+   ],
+   "logBytes": 1177664,
+   "dataKb": 2328,
+   "hostRssMb": [
+    231,
+    198,
+    196,
+    197,
+    196,
+    196,
+    197,
+    200,
+    198,
+    200,
+    198,
+    194,
+    197,
+    199,
+    193,
+    197,
+    196,
+    200,
+    198,
+    203
+   ]
+  }
+ ]
+}

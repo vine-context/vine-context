@@ -1,0 +1,243 @@
+{
+ "at": "2026-12-07T01:38:49.273Z",
+ "members": 60,
+ "pods": [
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s8"
+ ],
+ "holdMs": 0,
+ "embedder": "hash",
+ "padChars": 120,
+ "phases": [
+  {
+   "name": "join",
+   "joined": 51,
+   "of": 60,
+   "buildSeconds": 149,
+   "joinMs": {
+    "min": 4196,
+    "median": 6073,
+    "max": 12376
+   },
+   "retried": 0,
+   "failed": [
+    {
+     "pod": "s3",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s4",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s7",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s1",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s6",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s8",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s4",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s3",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    },
+    {
+     "pod": "s2",
+     "error": "share_context: m00lqhq22m@s1 share_context: There are already 50 live invites. Revoke some first."
+    }
+   ]
+  },
+  {
+   "name": "links",
+   "wantEach": 50,
+   "min": 4,
+   "max": 30,
+   "fullMesh": false,
+   "perMember": [
+    "s1:30",
+    "s2:30",
+    "s3:30",
+    "s4:30",
+    "s5:30",
+    "s6:30",
+    "s7:30",
+    "s8:30",
+    "s1:30",
+    "s2:30",
+    "s3:30",
+    "s4:30",
+    "s5:30",
+    "s6:30",
+    "s7:30",
+    "s8:30",
+    "s1:30",
+    "s2:30",
+    "s3:28",
+    "s4:30",
+    "s5:30",
+    "s6:29",
+    "s7:30",
+    "s8:30",
+    "s1:30",
+    "s2:30",
+    "s3:29",
+    "s4:30",
+    "s5:30",
+    "s6:7",
+    "s7:16",
+    "s8:23",
+    "s1:22",
+    "s2:18",
+    "s3:15",
+    "s4:6",
+    "s5:16",
+    "s6:13",
+    "s7:15",
+    "s8:16",
+    "s1:12",
+    "s2:17",
+    "s3:14",
+    "s4:17",
+    "s5:16",
+    "s6:14",
+    "s7:4",
+    "s8:10",
+    "s1:10",
+    "s2:12",
+    "s5:11"
+   ],
+   "routes": {
+    "direct": 1170
+   },
+   "unreachable": 0
+  },
+  {
+   "name": "one write to all",
+   "from": "s1",
+   "reached": 50,
+   "of": 50,
+   "latencyMs": {
+    "min": 203,
+    "median": 231,
+    "max": 618
+   }
+  },
+  {
+   "name": "one write to all",
+   "from": "s5",
+   "reached": 50,
+   "of": 50,
+   "latencyMs": {
+    "min": 71,
+    "median": 166,
+    "max": 228
+   }
+  },
+  {
+   "name": "load",
+   "targetPerSec": 2,
+   "writers": 51,
+   "written": 51,
+   "writeErrors": 0,
+   "errorSample": [],
+   "sendSeconds": 0.3,
+   "achievedPerSec": 177.7,
+   "everyCopyComplete": true,
+   "copiesComplete": 51,
+   "lowestCopy": 51,
+   "settleAfterLastWriteMs": 18053,
+   "deliveryMs": {
+    "p50": 7078,
+    "p90": 13604,
+    "p99": 16856,
+    "max": 18340,
+    "samples": 2550
+   },
+   "addClaimCallMsMedianAcrossWriters": 72,
+   "addClaimCallMsWorstP99": 286,
+   "bytesPerChange": 6813,
+   "hostRssMb": {
+    "max": 283
+   }
+  },
+  {
+   "name": "end",
+   "changesPerCopy": [
+    105
+   ],
+   "logBytes": 887439,
+   "dataKb": 1292,
+   "hostRssMb": [
+    283,
+    204,
+    202,
+    203,
+    206,
+    199,
+    199,
+    196,
+    203,
+    202,
+    204,
+    201,
+    203,
+    200,
+    205,
+    197,
+    196,
+    199,
+    199,
+    204,
+    211,
+    197,
+    200,
+    203,
+    199,
+    202,
+    203,
+    204,
+    206,
+    189,
+    197,
+    199,
+    197,
+    184,
+    199,
+    186,
+    188,
+    181,
+    189,
+    191,
+    189,
+    183,
+    184,
+    193,
+    192,
+    187,
+    183,
+    182,
+    186,
+    171,
+    188
+   ]
+  }
+ ]
+}

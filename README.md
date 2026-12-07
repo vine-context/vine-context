@@ -60,7 +60,7 @@ Everything else is under [More documentation](#more-documentation).
 
 ## Use case
 
-I kept watching people collaborate by working all day on their own with their Claudes, then having a meeting where they threw artifacts at each other. Each agent learns things the others never see. Findings get repeated. Contradictions go unnoticed: one person is sure a failed payment has blocked CI, while another has found it was a spending limit. A decision outlives the reason it was made, and a week later nobody can say what the team believed when it made a call.
+When a few people work on the same thing with their own AI agents, each agent learns things the others never see. Findings get repeated. Contradictions go unnoticed: one person is sure a failed payment has blocked CI, while another has found it was a spending limit. A decision outlives the reason it was made, and a week later nobody can say what the team believed when it made a call.
 
 The example in this repo is such a team: four people building this project for the hackathon, from 15 to 25 Nov 2026. The decisions, the changes of mind and the things that broke are the ones this project really went through. The cast is made up: Craig, Craigslist, Craigosaurus Rex and Craiginator are all the one Craig who built it with his agents.
 
@@ -82,7 +82,7 @@ It keeps working offline, and when the person who created it is away.
 | What does this rest on, and does that still stand? | `SUPPORTS` chains, followed back any number of steps, each link tested against `REPLACES` and `CONTRADICTS` |
 | What has been said about an open question? | `REPLIES_TO` from the messages in its thread |
 
-**Who it's for:** a small group (up to about 20 people) working on the same thing, each with their own AI agent: an incident, a research question, a design decision, a project.
+**Who it's for:** a group working on the same thing, each with their own AI agent: an incident, a research question, a design decision, a project. In testing, one context held 10, 20, 30, 40 and 51 members, with every write reaching every copy ([what was measured](docs/MEASURED.md#how-many-members-can-share-one-context)).
 
 ## How it uses Relate
 
@@ -264,8 +264,9 @@ More queries to try, including *what did the team believe on the Monday evening,
 |---|---|
 | Do copies end up the same when members come and go, and write while apart? | In 100 runs of five members, with 11,954 changes (5,741 written offline) and 1,864 comings and goings, all five copies ended identical every time. They agreed a median of 2.9 seconds after everyone was back |
 | How much of the example story can one person answer alone? | Of 18 questions a teammate would ask, the best any one of the four can answer from their own notes is 8, and between them they hold 8 answers that are out of date. The shared graph answers all 18 |
+| How many members can share one context? | Contexts of 10, 20, 30, 40 and 51 members were run on one server, over real WebRTC links and the public relays. Everyone joined and every write reached every copy. One write reached all the others in a median of 49 to 166 ms. 51 is where the test stopped |
 
-Both can be rerun (`npm run bench:churn`, `npm run bench:recall`). [docs/MEASURED.md](docs/MEASURED.md) says how each was done and what it does not show.
+The first two can be rerun from a clone (`npm run bench:churn`, `npm run bench:recall`); the third needs a server. [docs/MEASURED.md](docs/MEASURED.md) says how each was done and what it does not show.
 
 ## How it works
 
@@ -307,7 +308,8 @@ So a team that can't put its notes into someone else's service can still share t
 - **Search matches meaning with a small model that installs with vine,** on the CPU, offline. Its packages are built and tested in CI for macOS (arm64, x64), Linux (x64, arm64) and Windows x64; anywhere else, or where it doesn't run, search matches words and word fragments instead, and `vine doctor` says which is in use.
 - **Strict networks need a TURN server, on your own account.** Vine ships no shared TURN server or key. `vine setup` sets up Cloudflare's on your own Cloudflare account in a few steps (free up to 1,000 GB a month, far more than Vine uses), or you can use one you run. Only one machine in a pair needs one ([do I need a TURN server?](docs/GUIDE.md#do-i-need-a-turn-server)). Replication has been tested between processes on one machine and over real public relays.
 - **Removing someone can't recall the copy they already have.**
-- **Clocks are assumed correct,** and a context is sized for about 20 members and 100,000 changes.
+- **Clocks are assumed correct.**
+- **A new member downloads the whole log.** In testing, joining a context of 1,000 claims took 17.6 s, and joining one of 2,000 failed at the 30-second join timeout.
 - **Desktop only for now:** phones, and assistants that only reach remote MCP servers, can't connect yet.
 
 Each is explained in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#limits).
@@ -360,7 +362,7 @@ permissions:
 | [docs/RELATE.md](docs/RELATE.md) | The graph model, each Relate feature and where it is used, and queries to run on the example store |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
 | [docs/REPLICATION.md](docs/REPLICATION.md) | The replication design and the decisions behind it |
-| [docs/MEASURED.md](docs/MEASURED.md) | Two measurements, how to rerun them, and what they don't show |
+| [docs/MEASURED.md](docs/MEASURED.md) | Three measurements, how they were run, and what they don't show |
 | [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
 | [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
 
