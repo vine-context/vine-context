@@ -1,6 +1,6 @@
 # Vine Context and the Relate by Neo4j Hackathon
 
-**Vine Context – P2P Shared Context Graphs**
+**Vine Context**
 
 Vine Context was built for the [Relate by Neo4j Hackathon](https://relate.devpost.com/) (theme: *Context, Connected*). This page says where to start, what the project offers, how it uses Relate, and what was built during the contest.
 

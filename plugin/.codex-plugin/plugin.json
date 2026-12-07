@@ -1,7 +1,7 @@
 {
   "name": "vine-context",
   "version": "0.3.1",
-  "description": "P2P Shared Context Graphs: one Relate graph of dated claims and open questions for a team and their AI agents, peer to peer. Every member keeps a full copy, synced whenever they're online.",
+  "description": "One Relate graph of dated claims and open questions for a team and their AI agents, peer to peer. Every member keeps a full copy, synced whenever they're online.",
   "license": "Apache-2.0",
   "keywords": ["relate", "neo4j", "context-graph", "mcp", "p2p"],
   "skills": "./skills/",
@@ -9,7 +9,7 @@
   "hooks": "./codex/hooks.json",
   "interface": {
     "displayName": "Vine Context",
-    "shortDescription": "P2P Shared Context Graphs",
+    "shortDescription": "Shared context graphs, peer to peer",
     "longDescription": "One shared Relate graph for a group's agents, peer to peer with no server. Every member keeps a full copy that syncs when they're online. Record claims and questions; share it with a join code; see who believed what, when.",
     "category": "Productivity",
     "capabilities": ["Read", "Write"]
