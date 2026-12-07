@@ -95,7 +95,7 @@ A membership change that arrives late makes a machine rebuild its store from the
 
 ## The mesh
 
-Online members meet in a signalling room named and sealed with the group secret, then link to each other directly over WebRTC data channels (DTLS), up to 20 members. Each side proves the secret and signs with its key; the signature covers the connection's own DTLS fingerprints, so a proof can't be passed along by someone sitting between two members.
+Online members meet in a signalling room named and sealed with the group secret, then link to each other directly over WebRTC data channels (DTLS). A member holds up to 30 links; in a larger group, members forward changes to those they are not linked to. Each side proves the secret and signs with its key; the signature covers the connection's own DTLS fingerprints, so a proof can't be passed along by someone sitting between two members.
 
 Inside each link the two sides also agree keys of their own, made to hold against a future quantum computer: a hybrid key exchange (X25519 and ML-KEM-1024), mixed with the group secret. Its public halves travel in the first two frames and are covered by the signatures and proofs above. Every frame after that is sealed with AES-256-GCM under those keys, one per direction, with a counter so frames can't be replayed or reordered. WebRTC's own DTLS still encrypts the channel, but the DTLS stacks in use today agree keys with elliptic curves only, so someone who records a link now could hope to open DTLS later; the sealed frames inside would still be unreadable. These are the CNSA 2.0 algorithm choices (ML-KEM-1024, AES-256, SHA-384): see [src/p2p/pq.ts](../src/p2p/pq.ts).
 
@@ -149,5 +149,5 @@ The example in this repo has the same layout under [`examples/data`](../examples
 - **Removal can't recall data.** A removed member keeps what they already received. Every other machine stops syncing with them and refuses their later changes, and any they back-date that the removing admin hadn't seen.
 - **The old room lingers.** The group moves to a new secret the removed member doesn't have. Until every member has it (or 30 days pass), machines also wait in the old secret's room so a member who was away can find them. A removed member can see who comes back there, and their network addresses, but none of the context's changes.
 - **Clocks.** Changes are ordered by their time, so members' clocks are assumed to be right.
-- **Size.** Made for groups of up to about 20, and logs of up to about 100,000 changes. A new member downloads the whole log.
+- **Size.** Contexts of 10 to 51 members were tested on one server, with every write reaching every copy ([what was measured](MEASURED.md#how-many-members-can-share-one-context)). A new member downloads the whole log: joining a context of 1,000 claims took 17.6 s, and joining one of 2,000 failed at the 30-second join timeout.
 - **Platforms.** It runs as a local process, so it needs a desktop machine and an agent that can start a local MCP server. Phones, and assistants that only reach remote MCP servers over HTTPS, can't connect yet. Autostart is macOS only.
