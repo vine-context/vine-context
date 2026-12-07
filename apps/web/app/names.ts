@@ -107,3 +107,32 @@ export function needsName(storage: Pick<Storage, "getItem" | "setItem">, usedBef
   }
   return true;
 }
+
+/** The initials an avatar shows for a name by itself: of its first and last words, or its first two letters. */
+const plainInitials = (name: string): string => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0]![0]! + words[words.length - 1]![0]! : (words[0] ?? "").slice(0, 2)).toUpperCase();
+};
+
+/**
+ * Initials that tell apart people whose names would show the same ones (Craigslist, Craigosaurus Rex
+ * and Craiginator are all CR): the first letter, then the first letter after what those names share
+ * at their start (CS, CO, CI). Only names that clash are in the answer; a name with nothing after the
+ * shared start keeps its own.
+ */
+export function distinctInitials(names: readonly string[]): Map<string, string> {
+  const groups = new Map<string, string[]>();
+  for (const n of new Set(names)) groups.set(plainInitials(n), [...(groups.get(plainInitials(n)) ?? []), n]);
+  const out = new Map<string, string>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const lower = group.map((n) => n.trim().toLowerCase());
+    let shared = 0;
+    while (lower.every((n) => shared < n.length && n[shared] === lower[0]![shared])) shared++;
+    for (const n of group) {
+      const next = n.trim().slice(shared).replace(/\s+/g, "")[0];
+      if (next && shared > 0) out.set(n, (n.trim()[0]! + next).toUpperCase());
+    }
+  }
+  return out;
+}

@@ -10,6 +10,8 @@
 
 **Judge path:** (1) `npx vine-context demo` (2) install the Relate CLI with `curl -sSfL https://relatedb.ai/install.sh | bash` (3) `npx vine-context example /tmp/vine-entry` and the query in [Where the data lives](#where-the-data-lives). Or open the browser app, with nothing to install: [app.vine-context.org](https://app.vine-context.org/).
 
+**Measured:** in 100 runs of five members coming and going, with 11,954 changes (5,741 of them written offline), all five copies of the graph ended identical every time. And of 18 questions a teammate would ask about the example story, the best any one member can answer from their own notes is 8, while the shared graph answers all 18 ([what was measured](#what-was-measured)).
+
 ## Quick start
 
 You need an AI agent that can start a local MCP server, such as Claude Code, Codex, Cursor, VS Code with Copilot or Gemini CLI ([which agents](#which-agents-it-works-with)).
@@ -228,7 +230,7 @@ The browser page that opens is Craig's view:
 
 ## Try it in a browser tab
 
-**[app.vine-context.org](https://app.vine-context.org/)** runs the whole thing in your browser: no install, no account, no server. Each context is a Relate store inside the page, built from Relate's **WebAssembly** build (`@relate/relate-wasm`) and kept in the browser's private file storage. "Explore the demo" opens the example graph with nothing downloaded. "Start fresh" lets you start a context, or join one from a code, and peers connect over WebRTC just as the command-line version does.
+**[app.vine-context.org](https://app.vine-context.org/)** runs the whole thing in your browser: no install, no account, no server. Each context is a Relate store inside the page, built from Relate's **WebAssembly** build (`@relate/relate-wasm`) and kept in the browser's private file storage. "Explore the demo" opens the example graph with nothing downloaded. On the graph's page, "Show the Cypher" puts four questions to that store (what the group believes, where it disagrees, what is still open, what a decision rests on) and shows the Cypher Relate ran for each beside the rows it returned. "Start fresh" lets you start a context, or join one from a code, and peers connect over WebRTC just as the command-line version does.
 
 Differences from the command-line version: the WASM build has no transactions or hybrid search yet, so the app does those two things in JavaScript; chat needs a key or a WebGPU model (see [AI tools](docs/HACKATHON.md#ai-tools)).
 

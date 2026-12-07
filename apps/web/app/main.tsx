@@ -33,6 +33,7 @@ import { ChatModelDialog } from "./ChatModel.js";
 import { deleteChat, deleteChats, listChats, type ChatSummary } from "./chats.js";
 import { Graph } from "./Graph.js";
 import { Neo4jDialog } from "./Neo4j.js";
+import { ShowCypherDialog } from "./ShowCypher.js";
 import { AppTheme } from "./theme.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { names } from "../../../src/p2p/advice.js";
@@ -222,8 +223,8 @@ function App() {
   const panelInline = useMedia(PANEL_INLINE);
   /** On a narrower screen, the panel open as a drawer. */
   const [drawer, setDrawer] = useState<"chats" | "panel">();
-  /** The dialogs: your name, the chat's model, and the way to Neo4j Browser. */
-  const [dialog, setDialog] = useState<"name" | "model" | "neo4j">();
+  /** The dialogs: your name, the chat's model, the way to Neo4j Browser, and the Cypher behind a question. */
+  const [dialog, setDialog] = useState<"name" | "model" | "neo4j" | "cypher">();
   /** The header's graph button has room for its words. */
   const roomy = useMedia("(min-width: 560px)");
   /** The example's note was put away, for this visit. */
@@ -634,9 +635,14 @@ function App() {
               The graph
             </Heading>
           </HStack>
-          <Button variant="primary" onClick={() => setDialog("neo4j")}>
-            <ExternalLinkIcon /> View in Neo4j Browser
-          </Button>
+          <HStack gap="sm" align="center" wrap>
+            <Button variant="secondary" onClick={() => setDialog("cypher")}>
+              Show the Cypher
+            </Button>
+            <Button variant="primary" onClick={() => setDialog("neo4j")}>
+              <ExternalLinkIcon /> View in Neo4j Browser
+            </Button>
+          </HStack>
         </HStack>
         <div style={{ flex: 1, minHeight: 0, padding: "var(--squonk-spacing-sm) var(--squonk-spacing-md)" }}>{graph}</div>
       </div>
@@ -666,6 +672,7 @@ function App() {
           </Drawer>
         )}
         <Neo4jDialog open={dialog === "neo4j"} onClose={() => setDialog(undefined)} vine={vine} context={context} />
+        <ShowCypherDialog open={dialog === "cypher"} onClose={() => setDialog(undefined)} vine={vine} context={context} />
       </>
     );
   } else

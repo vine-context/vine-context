@@ -25,6 +25,7 @@ import { Brand } from "../../src/brand.js";
 import type { ChatSummary } from "./chats.js";
 import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
 import type { Row, Vine } from "./vine.js";
+import { distinctInitials } from "./names.js";
 
 const small = { fontSize: "var(--squonk-roles-type-small)" } as const;
 
@@ -251,6 +252,8 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false, o
   const others = people.filter((p) => p.name !== data.info.you?.name);
   const linked = others.filter((p) => p.online).length;
   const shown = people.slice(0, compact ? 2 : 4);
+  // Names that would show the same initials are told apart (the example's three are all CR).
+  const apart = distinctInitials(people.map((p) => String(p.name)));
   return (
     <Popover
       size="md"
@@ -266,7 +269,7 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false, o
           <span style={{ display: "flex" }}>
             {shown.map((p, i) => (
               <span key={p.fingerprint ?? p.name} style={{ marginInlineStart: i ? -6 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)", position: "relative" }}>
-                <Avatar name={String(p.name)} />
+                <Avatar name={String(p.name)} initials={apart.get(String(p.name))} />
                 {p.online && p.name !== data.info.you?.name && (
                   <span aria-hidden style={{ position: "absolute", right: 0, bottom: 0, width: 9, height: 9, borderRadius: "50%", background: "var(--squonk-colors-success)", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)" }} />
                 )}
