@@ -41,7 +41,7 @@ import type { Change, Have } from "../core/changes.js";
 import { fingerprint, isPqKey, verifyPqSignature, verifySignature, type Identity } from "../core/identity.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
-import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
+import { prepareIce, rtcConfig, wantsRelay, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, checkProof, proof, type Link } from "./link.js";
 import { Kex, bind, encapsulate, isOffer, sessionKeys, type KexOffer, type Sealer } from "./pq.js";
@@ -419,7 +419,7 @@ export class Mesh {
     const dc = l.pc.createDataChannel("vine-mesh");
     this.attach(l, new FramedChannel(dc));
     try {
-      const offer = await gathered(l.pc);
+      const offer = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
       const msg = { type: "offer", from: this.me, to: them, key: this.myKey, sdp: offer.sdp, sdpType: offer.type };
       await room.signaller.send(msg);
       // Relays can drop messages: resend until answered.
@@ -448,7 +448,7 @@ export class Mesh {
     l.pc.onDataChannel((dc) => this.attach(l, new FramedChannel(dc)));
     try {
       l.pc.setRemoteDescription(m.sdp, m.sdpType);
-      const local = await gathered(l.pc);
+      const local = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
       l.answer = { sdp: local.sdp, sdpType: local.type };
       await room.signaller.send({ type: "answer", from: this.me, to: m.from, ...l.answer });
     } catch (e) {

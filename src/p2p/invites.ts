@@ -22,7 +22,7 @@ import { cleanAbout } from "../core/members.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { inviteLink, isLive, type Invite, type InviteStore } from "../host/state.js";
 import { FramedChannel } from "./channel.js";
-import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
+import { prepareIce, rtcConfig, wantsRelay, type IceSource } from "./ice.js";
 import { b64u, checkProof, dtlsFingerprint } from "./link.js";
 import { Kex, bind, isReply, sessionKeys, type Sealer } from "./pq.js";
 import type { SignalFactory, Signaller } from "./signal.js";
@@ -152,7 +152,7 @@ export class InviteDesk {
     setTimeout(() => this.pending.get(id) === p && this.drop(p, "Took too long to connect."), PROVE_WITHIN_MS + 30_000).unref();
     try {
       pc.setRemoteDescription(m.sdp, m.sdpType);
-      const local = await gathered(pc);
+      const local = await gathered(pc, { relay: wantsRelay(this.o.ice) });
       p.answer = { sdp: local.sdp, sdpType: local.type };
       await signaller.send({ type: "answer", to: m.from, ...p.answer });
     } catch (e) {
@@ -248,14 +248,43 @@ export function fingerprints(pc: PeerConnection): { mine: string; theirs: string
   return mine && theirs ? { mine, theirs } : undefined;
 }
 
-export function gathered(pc: PeerConnection): Promise<{ sdp: string; type: string }> {
+/** How long a link waits for its addresses. Exported for tests. */
+export const GATHER_QUIET_MS = 1500;
+export const GATHER_CAP_MS = 8000;
+
+/**
+ * The local description, once the addresses worth sending are in it. That is
+ * not always when gathering completes: with several TURN servers set, one that
+ * doesn't answer keeps gathering open for 20 s or more after the others have
+ * lent an address, and the person joining gives up at 30 s. So this also
+ * settles when no new address has come for a moment (with `relay`, only once a
+ * relay address is in), and after `capMs` whatever has come.
+ */
+export function gathered(pc: PeerConnection, o: { relay?: boolean; quietMs?: number; capMs?: number } = {}): Promise<{ sdp: string; type: string }> {
+  const quietMs = o.quietMs ?? GATHER_QUIET_MS;
   return new Promise((resolve, reject) => {
+    let over = false;
+    let relay = false;
+    let quiet: NodeJS.Timeout | undefined;
     const done = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(quiet);
+      clearTimeout(cap);
       const d = pc.localDescription();
       if (d) resolve(d as { sdp: string; type: string });
       else reject(new Error("no local description"));
     };
+    const cap = setTimeout(done, o.capMs ?? GATHER_CAP_MS);
+    cap.unref();
     if (pc.gatheringState() === "complete") return done();
     pc.onGatheringStateChange((s) => s === "complete" && done());
+    pc.onLocalCandidate((candidate) => {
+      if (/ typ relay\b/.test(candidate)) relay = true;
+      if (o.relay && !relay) return; // the relay's address is the one that gets through: wait for it, up to the cap
+      clearTimeout(quiet);
+      quiet = setTimeout(done, quietMs);
+      quiet.unref();
+    });
   });
 }

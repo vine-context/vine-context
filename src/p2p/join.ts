@@ -11,7 +11,7 @@ import type { Identity } from "../core/identity.js";
 import { updateCommand } from "../core/install-kind.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
-import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
+import { prepareIce, rtcConfig, wantsRelay, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, proof, type Link } from "./link.js";
 import { bind, isOffer, reply, sessionKeys, type Sealer } from "./pq.js";
@@ -161,7 +161,7 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
     ch.onClose(() => fail(new Error("The connection closed before the graph arrived.")));
 
     void (async () => {
-      const offer = await gathered(pc);
+      const offer = await gathered(pc, { relay: wantsRelay(o.ice) });
       const msg = { type: "offer", from: me, sdp: offer.sdp, sdpType: offer.type };
       const send = async () => {
         if (answered || settled) return clearInterval(offerTimer);
