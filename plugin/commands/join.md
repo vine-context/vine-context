@@ -15,7 +15,8 @@ Join the shared context with this join code: $ARGUMENTS
    briefing in a few lines: open questions, conflicts, the latest.
 3. Call `model_guide` before writing anything to it.
 4. If no one answers, the person who made the code isn't online: tell me to
-   try again later. If it was already used on another machine and not by me,
+   try again later. If we are both online, a network may be blocking direct
+   connections: tell me to run `vine doctor`. If it was already used on another machine and not by me,
    tell me to warn them that the code may have leaked. If it's refused because
    it was used, expired or was cancelled, tell me to ask for a new code.
 
