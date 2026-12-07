@@ -1,6 +1,7 @@
 {
   "name": "vine-context",
   "version": "0.3.4",
+  "mcpName": "io.github.vine-context/vine-context",
   "description": "Vine Context. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
@@ -41,7 +42,7 @@
     "test:turn": "node scripts/turn-server.mjs test",
     "check": "npm run typecheck && npm test && npm run build",
     "prepack": "npm run build",
-    "version": "node scripts/sync-versions.mjs && git add plugin/.claude-plugin/plugin.json plugin/.codex-plugin/plugin.json plugin/.mcp.json && node scripts/gather-changes.mjs",
+    "version": "node scripts/sync-versions.mjs && git add plugin/.claude-plugin/plugin.json plugin/.codex-plugin/plugin.json plugin/.mcp.json server.json && node scripts/gather-changes.mjs",
     "release:bump": "npm version $(node scripts/next-bump.mjs)",
     "diagrams": "node scripts/render-diagrams.mjs",
     "versions:check": "node scripts/sync-versions.mjs --check && node scripts/changes-check.mjs --strict && node scripts/embedder-moved.mjs --strict",
