@@ -36,6 +36,19 @@ describe("vine cli", () => {
     }
   });
 
+  it("copies the real-case store with --real", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vine-example-"));
+    try {
+      const to = join(dir, "gitlab-outage");
+      const r = vine("example", "--real", to);
+      expect(r.status).toBe(0);
+      expect(existsSync(join(to, "manifest.json"))).toBe(true);
+      expect(vine("example", "--real", to).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("explains an unknown option without a stack trace", () => {
     const r = vine("demo", "--bogus");
     expect(r.status).toBe(2);

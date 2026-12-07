@@ -6,6 +6,7 @@ dist/
 .env*
 /.data/
 !examples/data/**/*.log
+!examples/real-case/**/*.log
 
 # Written by Claude Code when it loads the mod from this folder
 plugin/.claude-plugin/types/

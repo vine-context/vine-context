@@ -21,6 +21,7 @@ Commands:
   demo [--pace SECONDS] [--join] [--port N] [--no-open] [--verbose]
                                       Four members in one process replay the example, syncing peer to peer (nothing of yours changes; --join lets your agent join)
   example [DIR]                       Copy the example Relate store to DIR (default ./vine-entry), to open with Relate's own CLI
+                                      --real copies the second example instead: the GitLab.com outage of 31 Jan 2017, from GitLab's public posts (default ./gitlab-outage)
   ui [--context NAME] [--port N] [--open]
                                       Show the contexts panel and explorer in a browser
   status [--context NAME]             Show a context's host: sharing, members, links, relays, invites
@@ -511,13 +512,14 @@ async function example(args: string[]): Promise<number> {
   const { existsSync } = await import("node:fs");
   const { join, resolve } = await import("node:path");
   const { packageRoot } = await import("../core/package-root.js");
-  const { GRAPH_NAME } = await import("../demo/scenario.js");
-  const to = resolve(args[0] ?? GRAPH_NAME);
+  const real = args.includes("--real");
+  const name = real ? (await import("../demo/gitlab-outage.js")).REAL_NAME : (await import("../demo/scenario.js")).GRAPH_NAME;
+  const to = resolve(args.find((a) => a !== "--real") ?? name);
   if (existsSync(to)) {
-    console.error(`${to} already exists. Name a folder that doesn't, for example: vine example /tmp/vine-entry-2`);
+    console.error(`${to} already exists. Name a folder that doesn't, for example: vine example${real ? " --real" : ""} /tmp/${name}-2`);
     return 1;
   }
-  await cp(join(packageRoot(), "examples", "data", "graphs", GRAPH_NAME), to, { recursive: true });
+  await cp(join(packageRoot(), "examples", real ? "real-case" : "data", "graphs", name), to, { recursive: true });
   console.log(`The example Relate store is at ${to}`);
   console.log(`Open it with Relate's CLI (https://relatedb.ai/docs/get-started/install/):`);
   console.log(`  relate -d ${JSON.stringify(to)} --mode table "MATCH ()-[r]->() RETURN type(r) AS relationship, count(*) AS n"`);

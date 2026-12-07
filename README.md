@@ -64,6 +64,8 @@ When a few people work on the same thing with their own AI agents, each agent le
 
 The example in this repo is such a team: four people building this project for the hackathon, from 15 to 25 Nov 2026. The decisions, the changes of mind and the things that broke are the ones this project really went through. The cast is made up: Craig, Craigslist, Craigosaurus Rex and Craiginator are all the one Craig who built it with his agents.
 
+There is also a worked example from somebody else's incident: the GitLab.com database outage of 31 Jan 2017, written down as 32 claims from GitLab's two public posts. We wrote the claims and links by hand, so it shows how the model holds a real incident, not a result ([docs/REAL-CASE.md](docs/REAL-CASE.md)).
+
 Vine Context gives the group one shared graph of **claims** and **questions**.
 
 1. One person creates a context and sends each teammate a join code.
@@ -363,6 +365,7 @@ permissions:
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
 | [docs/REPLICATION.md](docs/REPLICATION.md) | The replication design and the decisions behind it |
 | [docs/MEASURED.md](docs/MEASURED.md) | Three measurements, how they were run, and what they don't show |
+| [docs/REAL-CASE.md](docs/REAL-CASE.md) | A worked example from a real incident: the GitLab.com outage of 31 Jan 2017, written by hand from GitLab's public posts |
 | [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
 | [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
 
