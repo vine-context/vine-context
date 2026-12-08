@@ -60,7 +60,7 @@ describe("vine's version", () => {
   it("is bumped everywhere by the version script npm runs", () => {
     expect(json("package.json").scripts.version).toContain("scripts/sync-versions.mjs");
     const script = readFileSync(join(root, "scripts/sync-versions.mjs"), "utf8");
-    for (const file of ["plugin/.claude-plugin/plugin.json", "plugin/.codex-plugin/plugin.json", "plugin/.mcp.json"]) {
+    for (const file of ["plugin/.claude-plugin/plugin.json", "plugin/.codex-plugin/plugin.json", "plugin/.mcp.json", "server.json"]) {
       expect(script).toContain(`"${file}"`);
       expect(json("package.json").scripts.version).toContain(file);
     }

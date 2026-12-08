@@ -9,6 +9,7 @@
 //   plugin/.claude-plugin/plugin.json   the Claude Code plugin's version: an install only updates when it changes
 //   plugin/.codex-plugin/plugin.json    the Codex plugin's version
 //   plugin/.mcp.json                    VINE_PLUGIN_VERSION, which tells `vine mcp` which plugin started it
+//   server.json                         the MCP Registry entry: its own version, and the npm version it points at
 //
 // The embedder packages (optionalDependencies) keep their own version: they
 // are built and published apart, and only when the embedder changes.
@@ -24,6 +25,8 @@ export const COPIES = [
   { file: "plugin/.claude-plugin/plugin.json", pattern: /("version":\s*")([^"]*)(")/ },
   { file: "plugin/.codex-plugin/plugin.json", pattern: /("version":\s*")([^"]*)(")/ },
   { file: "plugin/.mcp.json", pattern: /("VINE_PLUGIN_VERSION":\s*")([^"]*)(")/ },
+  { file: "server.json", pattern: /("source":\s*"github"\s*\},\s*"version":\s*")([^"]*)(")/ },
+  { file: "server.json", pattern: /("identifier":\s*"vine-context",\s*"version":\s*")([^"]*)(")/ },
 ];
 
 const check = process.argv.includes("--check");
