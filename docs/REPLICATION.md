@@ -17,7 +17,7 @@ each other, and anyone coming back catches up from whoever answers.
 | **Claims and Questions is the only model.** There are no other model packs. | The changes are four fixed kinds, not arbitrary Cypher from a pack. |
 | **Ids are UUIDs** (v7: time-ordered, 128-bit). | Two machines never make the same id, so the only unique key in the model can't clash. |
 | **Machine clocks are assumed correct and in sync.** | Changes are ordered by their timestamp, ties broken by author key. No vector clocks for ordering. |
-| **Up to 20 members.** | Every member can connect to every other member (at most 190 links in the group). |
+| **A member holds at most 30 links.** | Up to 31 members, every member connects to every other member. In a larger group, members forward changes to those they are not linked to. Contexts of 10 to 51 members were tested ([what was measured](MEASURED.md#how-many-members-can-share-one-context)). |
 | **A new member downloads everything.** A snapshot plus what came after is a later optimisation, not built. | Simple, and slower for a large graph (section 5). |
 | **Connections are kept alive** (section 8). | A silent relay drop, or sharing switched off, would otherwise stop the mesh without anyone noticing. |
 | **A join code is answered only by the machine that made it.** | That machine must be online when the code is used; the newcomer is told to try again later otherwise. |
@@ -276,7 +276,8 @@ Considered and not chosen:
 
 - Every member holds a **group secret**. From it they derive the Nostr room
   (like an invite room) where online members announce themselves and
-  set up WebRTC with each other: full mesh, at most 19 links per machine.
+  set up WebRTC with each other: at most 30 links per machine, which is a
+  full mesh up to 31 members.
 - Of two members, the one with the smaller key makes the offer. Each link
   starts with both sides proving the group secret (an HMAC over the other's
   nonce) and their keys (an Ed25519 signature, and an ML-DSA-87 signature
