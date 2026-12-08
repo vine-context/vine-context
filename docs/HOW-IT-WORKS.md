@@ -140,7 +140,7 @@ The example in this repo has the same layout under [`examples/data`](../examples
 
 ## Limits
 
-- **Relate preview feature.** This pins `@relate/relate` 1.3.0 and uses its `hybrid-search` preview.
+- **Relate preview feature.** Search uses Relate's `hybrid-search` preview, so vine pins an exact version of `@relate/relate` ([`package.json`](../package.json)).
 - **Search embedder.** By default search matches meaning with a small sentence model (bge-small) on the CPU, offline. It comes as an optional npm package for macOS (arm64, x64), Linux (x64, arm64; glibc 2.28 or newer) and Windows x64, each built and tested in CI on its own platform.
 - **Fallback.** Where that package doesn't run, search matches words and word fragments instead, and `vine doctor` says so. `VINE_EMBEDDER=hash` chooses this outright.
 - **Embedding services.** Search can use a service instead (`vine embedder add`): anything that speaks OpenAI's embeddings API, hosted or self-hosted. It sees the text of every claim and question on this machine. While it is away, claims are saved without a vector and get one later, and search matches keywords.

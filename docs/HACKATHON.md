@@ -62,8 +62,8 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 
 ## Relate capabilities used
 
-- Embedded use from Node (`@relate/relate` 1.3.0), in **directory mode**
-- The WebAssembly build (`@relate/relate-wasm` 1.4.0) in the browser app, with a persistent store in the browser's private file storage (OPFS)
+- Embedded use from Node (`@relate/relate`), in **directory mode**
+- The WebAssembly build (`@relate/relate-wasm`) in the browser app, with a persistent store in the browser's private file storage (OPFS)
 - Uniqueness constraints
 - A vector index and a full-text index across two labels
 - Hybrid retrieval: `SEARCH … COMBINE (VECTOR …, FULLTEXT …) USING WRRF` (the `hybrid-search` preview)
@@ -71,8 +71,6 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 - Variable-length paths, with a time test on every relationship in the path
 - Transactions: `begin`, `commit`, `rollback`
 - The `relate` CLI, to inspect the sample store
-
-The two version numbers differ on purpose: Node embeds `@relate/relate` 1.3.0, and the browser app uses `@relate/relate-wasm` 1.4.0.
 
 ## Third-party tools
 
