@@ -238,6 +238,27 @@ describe("the release workflow", () => {
     expect(workflow).not.toMatch(/needs: \[[^\]]*installs-windows/);
   });
 
+  it("lists the release in the MCP Registry once it is public, in a job that holds nothing back", () => {
+    const job = workflow.slice(workflow.indexOf("\n  registry:"));
+    expect(job).toMatch(/needs: publish\n/);
+    expect(job).toContain("needs.publish.outputs.released == 'true'");
+    // The registry trusts the workflow through OIDC: no token is stored.
+    expect(job).toContain("id-token: write");
+    expect(job).toContain("mcp-publisher login github-oidc");
+    expect(job).not.toMatch(/secrets\./);
+    // The publisher is a pinned release, checked against its signature before it runs.
+    expect(job).toMatch(/MCP_PUBLISHER_VERSION: v\d+\.\d+\.\d+\n/);
+    expect(job).not.toContain("releases/latest");
+    expect(job.indexOf("cosign verify-blob")).toBeLessThan(job.indexOf("tar xzf"));
+    // It publishes the version just released, and nothing waits on it.
+    expect(job).toContain("VERSION: ${{ needs.publish.outputs.version }}");
+    expect(workflow).not.toMatch(/needs: \[[^\]]*registry/);
+    expect(workflow).not.toMatch(/needs: registry/);
+    // The name it lists is the one npm's package carries.
+    const read = (file: string) => JSON.parse(readFileSync(join(root, file), "utf8"));
+    expect(read("server.json").name).toBe(read("package.json").mcpName);
+  });
+
   it("builds the bundles in the release run: bundle.yml only builds, for every platform the release attaches", () => {
     const bundle = readFileSync(join(root, ".github/workflows/bundle.yml"), "utf8").replace(/\r\n/g, "\n");
     expect(workflow).toMatch(/\n {2}bundles:\n {4}name: Bundle\n {4}needs: check\n {4}uses: \.\/\.github\/workflows\/bundle\.yml/);

@@ -30,6 +30,12 @@ name: release
 # On npmjs.com the package names this repository, this file (release.yml) and
 # the environment below as its trusted publisher.
 #
+# Once the release is public, the last job publishes server.json to the MCP
+# Registry (registry.modelcontextprotocol.io), so its listing carries the new
+# version. The registry also trusts this repository through OIDC: it gives the
+# io.github.vine-context names to workflows of the vine-context organization.
+# It never holds a release back.
+#
 # The embedder packages have their own version, the one pinned in
 # optionalDependencies (scripts/embedder-version.mjs), and are released only
 # when that pin moved: each pinned package npm lacks is built by embedder.yml
@@ -483,3 +489,72 @@ jobs:
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
           echo "::warning title=Open a pull request for the lock file::package-lock.json on main lacks the embedder $VERSION packages, so \`npm ci\` fails on every pull request until this is merged: $url"
           echo "package-lock.json on main lacks the embedder $VERSION packages, so \`npm ci\` fails until they are added. [Open the pull request]($url) and merge it." >> "$GITHUB_STEP_SUMMARY"
+
+  # The listing in the MCP Registry, which other directories read from. The
+  # registry holds no package, only server.json: the name, the description and
+  # the npm version to start. It checks that the npm package of that version
+  # carries the same name (mcpName in package.json), so this waits for the
+  # publish job, whose last steps have already installed the version from npm.
+  # Like the Windows check, it runs apart from the release and says so when it
+  # fails: the version is published and tagged all the same. To finish it by
+  # hand: `mcp-publisher login github`, then `mcp-publisher publish`, in a
+  # checkout of the released commit.
+  registry:
+    name: List in the MCP Registry
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.released == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The OIDC token the registry trusts.
+      id-token: write
+    env:
+      # Moved on purpose, never to "latest": the binary is checked against the
+      # signature its own release workflow made for this tag.
+      MCP_PUBLISHER_VERSION: v1.8.23
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: server.json names the version just released
+        run: |
+          listed=$(jq -r '.version' server.json)
+          package=$(jq -r '.packages[0].version' server.json)
+          if [ "$listed" != "$VERSION" ] || [ "$package" != "$VERSION" ]; then
+            echo "::error title=Released, not listed in the MCP Registry::server.json names $listed (package $package), not $VERSION. Run: node scripts/sync-versions.mjs"
+            exit 1
+          fi
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download mcp-publisher and check its signature
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Publish server.json
+        run: |
+          name=$(jq -r '.name' server.json)
+          # A run finished by hand may find the version listed already.
+          listed="https://registry.modelcontextprotocol.io/v0.1/servers/$(jq -rn --arg n "$name" '$n|@uri')/versions/$VERSION"
+          if curl --fail --location --silent --output /dev/null "$listed"; then
+            echo "$name $VERSION is in the MCP Registry already." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ./mcp-publisher login github-oidc
+          # npm can take a moment to serve a new version to every reader.
+          for attempt in 1 2 3 4 5 6; do
+            if ./mcp-publisher publish; then
+              echo "$name $VERSION is listed in the MCP Registry." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error title=Released, not listed in the MCP Registry::mcp-publisher could not publish $name $VERSION. It is on npm and tagged; see this step's log."
+          exit 1
