@@ -7,13 +7,13 @@
     "url": "https://github.com/vine-context/vine-context",
     "source": "github"
   },
-  "version": "0.3.6",
+  "version": "0.3.7",
   "websiteUrl": "https://vine-context.org",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "vine-context",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "transport": {
         "type": "stdio"
       },

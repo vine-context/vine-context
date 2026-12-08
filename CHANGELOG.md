@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.7 (2026-12-08)
+
+### Embedder 0.1.2
+
+The search embedder is rebuilt with tract-onnx 0.23.11. Nothing changes in how search behaves.
+
 ## 0.3.6 (2026-12-08)
 
 ### A listing in the MCP Registry
