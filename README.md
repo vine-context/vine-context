@@ -375,6 +375,7 @@ permissions:
 - [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) and [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps)
 - [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC)
 - [nostr-tools](https://github.com/nbd-wtf/nostr-tools) (event signing)
+- [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum), [@noble/curves](https://github.com/paulmillr/noble-curves) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) (hybrid post-quantum signatures and key exchange)
 - React with the [@squonkstack/ui](https://ui.squonkstack.io) design system (MIT, from npm)
 - zod, yaml, esbuild, tsup, vitest
 
