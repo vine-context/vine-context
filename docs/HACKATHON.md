@@ -48,6 +48,8 @@ Links, joins and changes are also protected against a future quantum computer. L
 
 It works outside software too. A workplace end-of-year event was organised through it, without anyone meeting in person or passing round a shared doc.
 
+It is open source under the Apache-2.0 licence and published on [npm](https://www.npmjs.com/package/vine-context), so anyone anywhere can install it for free with one command (`npx vine-context demo` to try it).
+
 ### Documentation and reproducibility
 
 One page per audience: the [README](../README.md) to get started, the [guide](GUIDE.md) for day-to-day use, [RELATE.md](RELATE.md) for the graph and its queries, and [HOW-IT-WORKS.md](HOW-IT-WORKS.md) for the design. Every query in the docs runs as written against the store in the repo.
