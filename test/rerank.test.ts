@@ -33,9 +33,10 @@ describe("reranking search", () => {
 
   it("puts the reranker's best first, shows it more rows than were asked for, and returns as many as asked", async () => {
     const reranker = new WordReranker(/zebra/);
-    const g = await Graph.open({ dataDir: tempDir(), name: "rr", reranker });
+    const dataDir = tempDir();
+    const g = await Graph.open({ dataDir, name: "rr", reranker });
     const { odd } = await seed(g);
-    const plain = (await (await Graph.open({ dataDir: g.dir.replace(/\/graphs\/rr$/, ""), name: "rr", reranker: null })).call("search", { query: "release train", limit: 2 }, reader)) as Row[];
+    const plain = (await (await Graph.open({ dataDir, name: "rr", reranker: null })).call("search", { query: "release train", limit: 2 }, reader)) as Row[];
     expect(plain).toHaveLength(2);
     expect(plain.map((r) => r.id)).not.toContain(odd);
     expect(plain[0]).not.toHaveProperty("rerank");
