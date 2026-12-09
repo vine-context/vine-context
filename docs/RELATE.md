@@ -94,6 +94,8 @@ MATCH (n:Claim|Question) SEARCH n IN (COMBINE (
 
 The embedder is a small sentence model (bge-small, 384 numbers) that installs with vine and runs on the CPU; where it isn't available, a built-in one makes a 256-number vector from words and word fragments ([limits](HOW-IT-WORKS.md#limits)).
 
+The query's order isn't the last word. The `search` tool asks for its first twenty rows, a small cross-encoder (ms-marco-TinyBERT, in the same package as the embedder) scores each one against the question, and the best come back in that order ([`src/core/rerank.ts`](../src/core/rerank.ts)). Where the package isn't installed, or with `VINE_RERANK=off`, the rows keep the query's order.
+
 ## Explore the example store
 
 The example is the building of this project: four people, 15 to 25 Nov 2026, and the decisions, changes of mind and breakages the project really went through. The cast is made up (all four are versions of the one Craig who built it with his agents). It holds 23 claims (one withdrawn, seven replaced), 7 questions, 2 replies and 32 relationships, of every kind. The last decision in it rests on evidence three steps deep, and by the end some of that evidence no longer stands.

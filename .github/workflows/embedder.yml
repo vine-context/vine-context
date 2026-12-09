@@ -14,7 +14,9 @@ on:
       - scripts/pack-embedder.mjs
       - scripts/pack-check.mjs
       - src/core/embed.ts
+      - src/core/rerank.ts
       - test/embed.test.ts
+      - test/rerank.test.ts
       - .github/workflows/embedder.yml
   pull_request:
     paths:
@@ -23,7 +25,9 @@ on:
       - scripts/pack-embedder.mjs
       - scripts/pack-check.mjs
       - src/core/embed.ts
+      - src/core/rerank.ts
       - test/embed.test.ts
+      - test/rerank.test.ts
       - .github/workflows/embedder.yml
   workflow_dispatch:
   workflow_call:
@@ -96,6 +100,8 @@ jobs:
           'const m = new (require("/embedder/embedder.node").Model)("/embedder/models/bge-small-en-v1.5", "model_quantized.onnx", "cls", 256);
           const v = m.embed("The release is in December.");
           if (v.length !== 384) throw new Error("got " + v.length + " numbers");
+          const s = new (require("/embedder/embedder.node").Reranker)("/embedder/models/ms-marco-TinyBERT-L-2-v2", "model_quantized.onnx", 256).score("When is the release?", ["The release is in December.", "The office is closed."]);
+          if (!(s[0] > s[1])) throw new Error("reranker scores " + Array.from(s));
           console.log("glibc " + process.report.getReport().header.glibcVersionRuntime + ": " + v.length + " numbers")'
       - name: Assemble the platform package
         run: node scripts/pack-embedder.mjs --pack
@@ -103,8 +109,9 @@ jobs:
         shell: bash
         run: test -f "native/embedder/npm/vine-context-embedder-${{ matrix.name }}-$(node scripts/embedder-version.mjs).tgz"
       # Loads the addon on this platform: unit vectors, ranking by meaning, and
-      # taking over a graph written with the built-in embedder.
-      - run: npx vitest run test/embed.test.ts
+      # taking over a graph written with the built-in embedder, and the reranker
+      # scoring the text that answers a question above the ones that don't.
+      - run: npx vitest run test/embed.test.ts test/rerank.test.ts
         env:
           # Fail, rather than skip, if the addon is not there to test.
           VINE_TEST_EMBEDDER: bge-small
