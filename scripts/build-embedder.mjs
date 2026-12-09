@@ -4,6 +4,9 @@
 //   npm run build:embedder               addon + bge-small
 //   npm run build:embedder -- minilm     addon + MiniLM
 //   npm run build:embedder -- all        addon + both models
+//
+// Each also fetches the search reranker (a TinyBERT cross-encoder), which
+// every embedder package carries.
 //   npm run build:embedder -- --target x86_64-apple-darwin
 //                                        cross-compile the addon for another Rust target
 //   npm run build:embedder -- --target x86_64-unknown-linux-gnu.2.28
@@ -42,6 +45,16 @@ const MODELS = {
   },
 };
 
+// The cross-encoder that reorders search results (src/core/rerank.ts). Fetched with every model.
+const RERANKER = {
+  dir: "ms-marco-TinyBERT-L-2-v2",
+  repo: "Xenova/ms-marco-TinyBERT-L-2-v2",
+  files: {
+    "tokenizer.json": ["tokenizer.json", "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"],
+    "model_quantized.onnx": ["onnx/model_quantized.onnx", "026c2ec3257cd351696e45bbd6040bb83cf818ba89059b4344bd6350138b62ce"],
+  },
+};
+
 const args = process.argv.slice(2);
 const t = args.indexOf("--target");
 const target = t < 0 ? undefined : args.splice(t, 2)[1];
@@ -71,8 +84,7 @@ mkdirSync(dist, { recursive: true });
 copyFileSync(join(crate, "target", ...(triple ? [triple] : []), "release", lib), join(dist, "embedder.node"));
 console.log(`addon: ${join(dist, "embedder.node")}`);
 
-for (const name of wanted) {
-  const m = MODELS[name];
+for (const [name, m] of [...wanted.map((n) => [n, MODELS[n]]), ["reranker", RERANKER]]) {
   const dir = join(dist, "models", m.dir);
   mkdirSync(dir, { recursive: true });
   for (const [file, [path, want]] of Object.entries(m.files)) {

@@ -47,6 +47,7 @@ Environment:
   VINE_EMBEDDER_MODEL, _BASE_URL, _DIMENSIONS, _API_KEY, _HEADERS (JSON), _AUTH_HEADER, _AUTH_SCHEME, _QUERY_PREFIX, _DOCUMENT_PREFIX, _BATCH
                    Settings for openai, ollama or a profile; they override the profile's. Also read: OPENAI_API_KEY and OPENAI_BASE_URL (openai), OLLAMA_HOST (ollama).
                    A provider's key alone never turns a service on: only VINE_EMBEDDER or \`vine embedder use\` does
+  VINE_RERANK      off: search results stay in search's own order, without the reranker that comes with the embedder package
   VINE_AUTO_SHARE  off: new contexts don't sync until you share them
   VINE_NO_OPEN     1: never open a browser tab by itself (the panel on this machine's first chat, or a view the agent can't show)
   VINE_HOOKS       off: the agent hooks say nothing; quiet: no reminder beside each prompt (the session's briefing and others' news stay)

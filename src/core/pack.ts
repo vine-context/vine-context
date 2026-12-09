@@ -120,6 +120,12 @@ const ToolSchema = z.object({
   apply: z.enum(["claim", "question", "reply", "link", "withdraw"]).optional(),
   /** How to undo a write from its receipt: call `tool` with { [arg]: result[field] }. */
   undo: z.object({ tool: toolName, arg: identifier.default("id"), field: identifier.default("id") }).optional(),
+  /**
+   * For read tools that search: when a reranker is at hand, ask for at least
+   * `depth` rows (raising the `limit` input), score each row's `text` column
+   * against the `query` input, and return the best `limit` in that order.
+   */
+  rerank: z.object({ query: identifier, text: identifier.default("text"), limit: identifier.default("limit"), depth: z.number().int().min(1).max(100).default(20) }).strict().optional(),
 });
 
 /** Parameter names the server sets on every call. */
@@ -209,6 +215,11 @@ function loadPack(dir: string): Pack {
     }
     for (const p of SERVER_PARAMS)
       if (p in t.input || p in t.derive) problems.push(`${t.name}: ${p} is set by the server and cannot be an input`);
+    if (t.rerank) {
+      if (t.kind !== "read") problems.push(`${t.name}: only read tools can rerank`);
+      if (!(t.rerank.query in t.input)) problems.push(`${t.name}: rerank query ${t.rerank.query} is not an input`);
+      if (!(t.rerank.limit in t.input)) problems.push(`${t.name}: rerank limit ${t.rerank.limit} is not an input`);
+    }
     let steps = t.steps;
     try {
       steps = t.steps.map((s) => ({ ...s, cypher: expandFragments(s.cypher, fragments) }));

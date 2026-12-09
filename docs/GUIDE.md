@@ -374,6 +374,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_NO_OPEN` | `1`: vine never opens a browser tab by itself (the panel on a machine's first chat, or a view your agent can't show) | Off: it opens one where there is a screen |
 | `VINE_CHAT` | The chat's id, used to remember its context | Claude Code's or Codex's session id |
 | `VINE_EMBEDDER` | How search turns text into vectors: `auto`, `hash` (words only), `bge-small`, `openai` or `ollama` (a service that speaks OpenAI's embeddings API; the text is sent there), or a profile saved with `vine embedder add` | What `vine embedder use` chose, else `auto`: `bge-small` when its package runs here, else `hash` |
+| `VINE_RERANK` | `off` leaves search results in search's own order, without the reranker (a small model in the embedder package that reorders the first twenty results) | On, where the embedder package is installed |
 | `VINE_EMBEDDER_MODEL`, `_BASE_URL`, `_DIMENSIONS`, `_API_KEY`, `_HEADERS`, `_AUTH_HEADER`, `_AUTH_SCHEME`, `_QUERY_PREFIX`, `_DOCUMENT_PREFIX`, `_BATCH` | Settings for `openai`, `ollama` or a profile, overriding the profile's. `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OLLAMA_HOST` are read too. A provider's key alone never turns a service on | The provider's defaults |
 | `VINE_AUTO_SHARE` | `off`: new contexts don't sync until you share them | On |
 | `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry (or GitHub, after the installer) whether a newer release is out | Off: it asks once a day, and tells your agent when one is |

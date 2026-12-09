@@ -190,6 +190,8 @@ tools:
     derive:
       query_vector: { embed: query }
       query_terms: { terms: query }
+    # When the embedder package has the reranker, its cross-encoder reorders the first 20.
+    rerank: { query: query, text: text, depth: 20 }
     steps:
       - cypher: |
           MATCH (n:Claim|Question) SEARCH n IN (COMBINE (

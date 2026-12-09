@@ -23,6 +23,7 @@ import { contentWords, makeEmbedder, type Embedder, type Purpose } from "./embed
 import { claimsPack, type InputSpecT, type Model, type Pack, type ToolSpec } from "./pack.js";
 import { loadRelate, type Connection, type Database, type RelateModule } from "./relate.js";
 import { defaultDataDir } from "./paths.js";
+import { defaultReranker, rerankRows, type Reranker } from "./rerank.js";
 import { toJson } from "./values.js";
 import type { GraphDescription } from "../p2p/protocol.js";
 
@@ -143,6 +144,8 @@ interface Store {
   queue: Promise<unknown>;
 }
 const openStores = new Map<string, Store>();
+/** This process's reranker: undefined until a graph opens, null when there is none. */
+let sharedReranker: Reranker | null | undefined;
 
 const CLAIM_RELS = new Set(["SUPPORTS", "CONTRADICTS", "REPLACES"]);
 const REL_TYPES = new Set(["SUPPORTS", "CONTRADICTS", "REPLACES", "ANSWERS", "ABOUT", "REPLIES_TO"]);
@@ -205,6 +208,8 @@ export class Graph {
     private R: RelateModule,
     private store: Store,
     private log?: (msg: string) => void,
+    /** Reorders the results of tools that ask for it (`rerank` in tools.yaml); none leaves them in search's order. */
+    readonly reranker?: Reranker,
   ) {
     for (const t of pack.tools) this.validators.set(t.name, z.object(inputShape(t.input)).strict());
   }
@@ -218,7 +223,7 @@ export class Graph {
   }
 
   /** Opens (or creates) a graph's store on this machine. Every graph uses the Claims and Questions model. */
-  static async open(opts: { name?: string; dataDir?: string; embedder?: Embedder; log?(msg: string): void } = {}): Promise<Graph> {
+  static async open(opts: { name?: string; dataDir?: string; embedder?: Embedder; reranker?: Reranker | null; log?(msg: string): void } = {}): Promise<Graph> {
     const name = opts.name ?? process.env.VINE_GRAPH ?? "default";
     if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw new ToolError(`Graph names are lower-case letters, digits and dashes: '${name}'.`);
     const dir = join(opts.dataDir ?? defaultDataDir(), "graphs", name);
@@ -244,7 +249,9 @@ export class Graph {
     const pack = claimsPack();
     if (found && found.model !== pack.model.name)
       throw new ToolError(`Graph '${name}' uses the model '${found.model}', which this version of vine-context no longer supports (only '${pack.model.name}').`);
-    const graph = new Graph(name, dir, pack, embedder, db, conn, R, store, opts.log);
+    // One reranker for every graph in this process: its model is loaded once. null asks for none.
+    const reranker = opts.reranker === null ? undefined : (opts.reranker ?? (sharedReranker === undefined ? (sharedReranker = defaultReranker(opts.log) ?? null) : sharedReranker) ?? undefined);
+    const graph = new Graph(name, dir, pack, embedder, db, conn, R, store, opts.log, reranker);
     if (found && found.embedder !== embedder.name) {
       opts.log?.(`graph '${name}': its vectors were made by ${found.embedder}; making them again with ${embedder.name}`);
       await graph.reembed();
@@ -511,8 +518,18 @@ export class Graph {
     const t = this.tool(toolName, caller);
     if (t.tool.kind === "write") throw new ToolError(`'${toolName}' is a write: it goes through the change log (prepare, then apply).`);
     const input = t.parse(args);
-    const params = await this.params(t.tool, input, caller, new Date().toISOString(), true);
-    return this.serial(() => this.runSteps(t.tool, params, false));
+    const r = t.tool.rerank;
+    const query = r ? input[r.query] : undefined;
+    if (!r || !this.reranker || typeof query !== "string") {
+      const params = await this.params(t.tool, input, caller, new Date().toISOString(), true);
+      return this.serial(() => this.runSteps(t.tool, params, false));
+    }
+    // Ask search for at least `depth` rows, let the reranker order them, and keep as many as were asked for.
+    const wanted = Number(input[r.limit] ?? r.depth);
+    const params = await this.params(t.tool, { ...input, [r.limit]: Math.max(wanted, r.depth) }, caller, new Date().toISOString(), true);
+    const rows = await this.serial(() => this.runSteps(t.tool, params, false));
+    if (!Array.isArray(rows)) return rows;
+    return rerankRows(this.reranker, query, rows as Record<string, unknown>[], r.text, wanted);
   }
 
   /** Checks a write tool's input against the graph as this machine has it, and says what change it makes. */

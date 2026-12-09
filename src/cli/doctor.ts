@@ -117,6 +117,15 @@ export async function runDoctor(
     if (why) return why;
     return e.name.startsWith("hash-256") ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
   });
+  await check("search reranker", async () => {
+    const { defaultReranker } = await import("../core/rerank.js");
+    if (/^(off|0|false|no)$/i.test(process.env.VINE_RERANK ?? "")) return "off (VINE_RERANK)";
+    const r = defaultReranker();
+    if (!r) return "none on this machine: search keeps its own order (it comes with the embedder package)";
+    const [near, far] = r.score("When do we ship?", ["The release is in the first week of December.", "The office is closed on public holidays."]);
+    if (!(near! > far!)) throw new Error(`${r.name} scored an unrelated text higher (${near} against ${far})`);
+    return `${r.name} (reorders the first results of a search)`;
+  });
   await check("data directory", async () => {
     const { defaultDataDir } = await import("../core/graph.js");
     const { mkdirSync, accessSync, constants } = await import("node:fs");
