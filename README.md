@@ -84,7 +84,7 @@ It keeps working offline, and when the person who created it is away.
 | What does this rest on, and does that still stand? | `SUPPORTS` chains, followed back any number of steps, each link tested against `REPLACES` and `CONTRADICTS` |
 | What has been said about an open question? | `REPLIES_TO` from the messages in its thread |
 
-**Who it's for:** a group working on the same thing, each with their own AI agent: an incident, a research question, a design decision, a project. In testing, one context held 10, 20, 30, 40 and 51 members, with every write reaching every copy ([what was measured](docs/MEASURED.md#how-many-members-can-share-one-context)).
+**Who it's for:** a group working on the same thing, each with their own AI agent: an incident, a hackathon entry, an event to organise. In testing, one context held 10, 20, 30, 40 and 51 members, with every write reaching every copy ([what was measured](docs/MEASURED.md#how-many-members-can-share-one-context)).
 
 ## How it uses Relate
 
