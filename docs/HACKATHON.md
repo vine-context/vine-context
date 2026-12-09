@@ -30,17 +30,23 @@ The relationships do the answering: what the team believes (`REPLACES`), where i
 
 The last one is the reason for a graph. In the example, the decision to make the team's own build the example story is still current, but of the six things it rests on, one has been replaced and one is contradicted by a claim nobody has settled. No single statement says so: only the paths do ([the query](RELATE.md#explore-the-example-store), or the `basis` tool).
 
-Search is hybrid, vector plus full text, on Relate's own indexes. [RELATE.md](RELATE.md) lists each feature used, with its Cypher.
+Search is hybrid: Relate's own vector and full-text indexes, merged with weighted reciprocal rank fusion (`USING WRRF`). The browser app, which does the same merge in JavaScript because Relate's WASM build has no hybrid search yet, then reranks the first twenty results with a small cross-encoder (`ms-marco-TinyBERT-L-2-v2`, about 5 MB, run on the device). On the project's own context it put the right claim first 14 times out of 20, against 10 without it ([the measurement](../apps/web/README.md#the-chat-model-and-the-reranker-measured)). [RELATE.md](RELATE.md) lists each feature used, with its Cypher.
 
 ### Functionality and completeness
 
 It works end to end: create, invite, join, record, link, search, sync, undo, withdraw, roles and removal. `vine demo` runs it between four members in one process, one of them offline for part of it. Over 300 automated tests run in CI on Linux, macOS and Windows (`npm run check`). Two measurements back it up ([MEASURED.md](MEASURED.md)), and what has not been tested is under [Limits](HOW-IT-WORKS.md#limits).
+
+It was used to build itself. By 7 Dec 2026 the project's own context held more than 200 claims and 9 questions, recorded by the author's agents as the work went on. The example story is drawn from those real decisions, changes of mind and breakages.
 
 ### Usefulness
 
 Each person's agent sessions are a silo: findings get repeated, contradictions go unnoticed, and nobody can say later what the team believed when it made a call ([use case](../README.md#use-case)). A shared graph fixes that for any small group working on one problem, and each agent is told what a sync means for its person.
 
 By default nothing the team writes goes to a service that stores or searches it: each copy is on its member's machine, and search runs there. [Who can read it](../README.md#who-can-read-it) says what each party sees.
+
+Links, joins and changes are also protected against a future quantum computer. Links and joins use hybrid post-quantum key exchange (ML-KEM-1024 alongside the classical X25519), and every change carries an ML-DSA-87 signature beside its Ed25519 one. Both layers are used together, so the protection is at least as strong as the classical one alone, and should still hold if a quantum computer can one day break X25519 and Ed25519 ([what this covers, and what it doesn't](HOW-IT-WORKS.md#post-quantum-signatures)).
+
+It works outside software too. A workplace end-of-year event was organised through it, without anyone meeting in person or passing round a shared doc.
 
 ### Documentation and reproducibility
 
@@ -74,7 +80,7 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 
 ## Third-party tools
 
-[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), React, @squonkstack/ui, zod, yaml, esbuild, tsup, vitest. In the browser app: [`@relate/relate-wasm`](https://www.npmjs.com/package/@relate/relate-wasm), [WebLLM](https://github.com/mlc-ai/web-llm) (optional chat models on WebGPU) and [transformers.js](https://github.com/huggingface/transformers.js) (search embeddings). Public Nostr relays and STUN servers carry connection handshakes only.
+[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum), [@noble/curves](https://github.com/paulmillr/noble-curves) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) (cryptography), React, @squonkstack/ui, zod, yaml, esbuild, tsup, vitest. In the browser app: [`@relate/relate-wasm`](https://www.npmjs.com/package/@relate/relate-wasm), [WebLLM](https://github.com/mlc-ai/web-llm) (optional chat models on WebGPU) and [transformers.js](https://github.com/huggingface/transformers.js) (search embeddings). Public Nostr relays and STUN servers carry connection handshakes only.
 
 ## AI tools
 
