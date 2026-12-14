@@ -16,6 +16,11 @@ updates:
     ignore:
       # The embedder packages are vine's own, released with it.
       - dependency-name: "vine-context-embedder-*"
+      # Relate 1.6.0 lost the hybrid-search preview, so COMBINE (vector +
+      # full-text search) fails. Upstream calls it a regression, fixed on main
+      # (relatedb/relate#1707, #1660): skip 1.6.0 and take the next release.
+      - dependency-name: "@relate/relate"
+        versions: ["1.6.0"]
 
   # The optional semantic embedder (Rust addon).
   - package-ecosystem: cargo
