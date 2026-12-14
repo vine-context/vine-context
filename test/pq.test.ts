@@ -87,7 +87,9 @@ describe("sealed frames", () => {
     expect(() => sb.open(f1)).toThrow(/order/);
     sb.open(f0);
     expect(() => sb.open(f0)).toThrow(/order/);
-    const bent = { ...f1, d: f1.d.slice(0, -2) + (f1.d.endsWith("A") ? "BA" : "AA") };
+    // Change the first character: it always carries six bits of the first byte. (Rewriting the
+    // last two left the frame unchanged when they were already "BA", about one run in 64.)
+    const bent = { ...f1, d: (f1.d[0] === "A" ? "B" : "A") + f1.d.slice(1) };
     expect(() => sb.open(bent)).toThrow();
     sb.open(f1);
     const other = pair();
