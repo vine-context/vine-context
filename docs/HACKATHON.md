@@ -4,6 +4,8 @@
 
 Vine Context was built for the [Relate by Neo4j Hackathon](https://relate.devpost.com/) (theme: *Context, Connected*). This page says where to start, what the project offers, how it uses Relate, and what was built during the contest.
 
+**Result:** 1st place out of 762 entries, announced on 17 Dec 2026 ([Devpost entry](https://devpost.com/software/vine-context)).
+
 Back to the [README](../README.md).
 
 ## Where to start

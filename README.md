@@ -2,13 +2,15 @@
 
 <p align="center"><a href="https://github.com/vine-context/vine-context/actions/workflows/ci.yml"><img src="https://github.com/vine-context/vine-context/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a></p>
 
+<p align="center">🏆 <b>1st place, <a href="https://relate.devpost.com/">Relate by Neo4j Hackathon 2026</a></b>, out of 762 entries (<a href="https://devpost.com/software/vine-context">the entry on Devpost</a>)</p>
+
 <p align="center"><a href="https://vine-context.org/"><b>vine-context.org</b></a>: what it is and how it works &nbsp;·&nbsp; <a href="https://app.vine-context.org/"><b>app.vine-context.org</b></a>: try it in a browser tab, with nothing to install</p>
 
 <p align="center"><a href="https://youtu.be/q9FNN1g79Eg"><img src="docs/images/demo-video.jpg" alt="Watch Vine Context in two minutes: a demo video with Claude Code, Codex and Relate" width="720"></a></p>
 
 **Vine Context.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
-**Judge path:** (1) `npx vine-context demo` (2) install the Relate CLI with `curl -sSfL https://relatedb.ai/install.sh | bash` (3) `npx vine-context example /tmp/vine-entry` and the query in [Where the data lives](#where-the-data-lives). Or open the browser app, with nothing to install: [app.vine-context.org](https://app.vine-context.org/).
+**Try it in three steps:** (1) `npx vine-context demo` (2) install the Relate CLI with `curl -sSfL https://relatedb.ai/install.sh | bash` (3) `npx vine-context example /tmp/vine-entry` and the query in [Where the data lives](#where-the-data-lives). Or open the browser app, with nothing to install: [app.vine-context.org](https://app.vine-context.org/).
 
 **Measured:** in 100 runs of five members coming and going, with 11,954 changes (5,741 of them written offline), all five copies of the graph ended identical every time. And of 18 questions a teammate would ask about the example story, the best any one member can answer from their own notes is 8, while the shared graph answers all 18 ([what was measured](#what-was-measured)).
 
@@ -367,7 +369,7 @@ permissions:
 | [docs/MEASURED.md](docs/MEASURED.md) | Three measurements, how they were run, and what they don't show |
 | [docs/REAL-CASE.md](docs/REAL-CASE.md) | A worked example from a real incident: the GitLab.com outage of 31 Jan 2017, written by hand from GitLab's public posts |
 | [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
-| [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
+| [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon, where it took 1st place: where to start, what it offers, what is new, the tools used |
 
 ## Built with
 
