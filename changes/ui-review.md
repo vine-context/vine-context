@@ -8,3 +8,4 @@ A review of every screen, at desktop and phone widths.
 - A conflict shows its two claims one over the other with "can't both be true" between them, at every width.
 - Recent activity says "You added a stronger signing key" and "You are now called …" where it said "you pq_key" and "you is now called …".
 - The browser app: the first visit's two choices line up, card headings are a size smaller, "Chat is off" sits in the middle of its space, Settings no longer has an empty bar above it, selecting an item in the graph no longer pushes the graph down the page, and a phone's header keeps the context's name readable.
+- In `vine ui` and `vine demo`, the views use the browser app's and vine-context.org's look: a near-white page, white surfaces and 8px corners, in place of the cream page and pill buttons. Inside an agent's chat they still take the chat's own page colours.
