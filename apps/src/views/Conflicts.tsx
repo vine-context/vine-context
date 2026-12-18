@@ -123,7 +123,7 @@ export function Conflicts({ b }: { b: Bridge }) {
                     <HStack gap="sm" align="center" aria-hidden="true">
                       <div style={rule} />
                       <Text as="span" tone="error" weight="bold" style={small}>
-                        can’t both be true
+                        both can’t be true
                       </Text>
                       <div style={rule} />
                     </HStack>
