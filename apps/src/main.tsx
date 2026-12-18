@@ -1,6 +1,8 @@
 import { Alert } from "@squonkstack/ui/alert";
 import { Button } from "@squonkstack/ui/button";
+import { EmptyState } from "@squonkstack/ui/empty-state";
 import { HStack } from "@squonkstack/ui/hstack";
+import { LayersIcon } from "@squonkstack/ui/icon";
 import { Presentation } from "@squonkstack/ui/presentation";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Text } from "@squonkstack/ui/text";
@@ -60,7 +62,6 @@ function Root() {
       </HStack>
     );
   if ("error" in b) return <Alert tone="error">{b.error}</Alert>;
-  if (b.failed) return <Alert tone="error">{b.failed}</Alert>;
 
   // Larger display modes, best first: fullscreen is the side or full-window
   // panel in hosts that have one; pip floats. Inline hosts just swap in place.
@@ -83,6 +84,22 @@ function Root() {
     setPanel(undefined);
     await setMode(["inline"]);
   };
+
+  // A view opened in a chat with no context: the tool's answer is written for the agent, so the person gets their own.
+  if (b.failed && /has no context yet/.test(b.failed) && !panel)
+    return (
+      <EmptyState
+        icon={<LayersIcon />}
+        title="No context in this chat yet"
+        body="Turn one on, or create one, and its graph, claims and questions show here."
+        action={
+          <Button variant="primary" onClick={() => void open("contexts")}>
+            Choose a context
+          </Button>
+        }
+      />
+    );
+  if (b.failed && !panel) return <Alert tone="error">{b.failed}</Alert>;
 
   if (panel) {
     const View = VIEWS[panel.view];

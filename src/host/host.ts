@@ -1164,6 +1164,8 @@ export class Host {
           return b.description ? `limited the context to a topic: ${String(b.description).slice(0, 120)}` : "set the context to save all claims and questions";
         case "rekey":
           return "changed the group secret";
+        case "pq_key":
+          return "added a stronger signing key";
       }
       return c.kind;
     };

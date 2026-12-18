@@ -173,6 +173,8 @@ const OpenButton = ({ onClick, variant }: { onClick: () => void; variant?: "prim
     Open <ChevronRightIcon />
   </Button>
 );
+/** The buttons at the end of a row keep their width: on a phone the row's text narrows instead, and they are never cut off. */
+const Trail = ({ children }: { children: ReactNode }) => <div style={{ flex: "none", marginInlineStart: "auto" }}>{children}</div>;
 /** A line of text that's no longer current: struck through and muted. */
 const Ended = ({ ended, children }: { ended: boolean; children: ReactNode }) => (
   <Text tone={ended ? "muted" : undefined}>{ended ? <s>{children}</s> : children}</Text>
@@ -1191,7 +1193,9 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
             {byline(n)} · {n.key}
           </Meta>
         </VStack>
-        <OpenButton onClick={() => openItem(n.key)} />
+        <Trail>
+          <OpenButton onClick={() => openItem(n.key)} />
+        </Trail>
       </Split>
     );
     const group = (title: string, label: string, tone: Tone, list: GraphNode[]) =>
@@ -1232,10 +1236,12 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                       {held(r)}
                     </Meta>
                   </VStack>
-                  <Cluster>
-                    {undo(r)}
-                    {open && canWrite && <Button onClick={() => void ask(answerPrompt(item, { reply: r }, named))}>Answer with this</Button>}
-                  </Cluster>
+                  <Trail>
+                    <Cluster>
+                      {undo(r)}
+                      {open && canWrite && <Button onClick={() => void ask(answerPrompt(item, { reply: r }, named))}>Answer with this</Button>}
+                    </Cluster>
+                  </Trail>
                 </Split>
               ))}
             </VStack>
@@ -1582,16 +1588,20 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                 <VStack gap="none">
                   <Text>
                     <Text as="span" tone="secondary">
-                      <KindIcon /> {c.mine ? "you" : c.by} {lead(c).head}
+                      <KindIcon /> {c.mine ? "You" : c.by} {lead(c).head}
                     </Text>
-                    {short(lead(c).body, 200)}
+                    {short(c.mine ? lead(c).body.replace(/^is now called /, "are now called ") : lead(c).body, 200)}
                   </Text>
                   <Meta>
                     {ago(c.at, now)}
                     {c.held && <Toned tone="warn"> · still only on this machine</Toned>}
                   </Meta>
                 </VStack>
-                {c.node && rel.byKey.has(c.node) && <OpenButton onClick={() => openItem(c.node)} />}
+                {c.node && rel.byKey.has(c.node) && (
+                  <Trail>
+                    <OpenButton onClick={() => openItem(c.node)} />
+                  </Trail>
+                )}
               </Split>
             );
           }}
@@ -1627,6 +1637,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                   {held(q)}
                 </Meta>
               </VStack>
+              <Trail>
               <Cluster>
                 {undo(q)}
                 {answered || !canWrite ? (
@@ -1637,6 +1648,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                   </Button>
                 )}
               </Cluster>
+              </Trail>
             </Split>
             <Folded
               list={th.replies}
@@ -1711,18 +1723,20 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
     const { list, byMeaning } = filtered(scopes[scope], (n) => n.key, (n) => matches(n, f.text), near?.ids);
     const pairs = scope === "history" ? [] : rel.conflicts.filter(([x, y]) => matches(x, f.text) || matches(y, f.text));
     const side = (keep: GraphNode, drop: GraphNode) => (
-      <Split align="start">
-        <VStack gap="none">
-          <Text>{short(keep.title, 300)}</Text>
-          <Meta>
-            {byline(keep)} · {keep.key}
-          </Meta>
-        </VStack>
-        <Cluster>
-          {canWrite && <Button onClick={() => void ask(prompts.settle(keep, drop, named))}>Keep this one</Button>}
-          <OpenButton onClick={() => openItem(keep.key)} />
-        </Cluster>
-      </Split>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "var(--squonk-spacing-sm)" }}>
+        <div style={{ flex: "1 1 14em", minWidth: 0 }}>
+          <VStack gap="none">
+            <Text>{short(keep.title, 300)}</Text>
+            <Meta>{byline(keep)}</Meta>
+          </VStack>
+        </div>
+        <Trail>
+          <Cluster>
+            {canWrite && <Button onClick={() => void ask(prompts.settle(keep, drop, named))}>Keep this one</Button>}
+            <OpenButton onClick={() => openItem(keep.key)} />
+          </Cluster>
+        </Trail>
+      </div>
     );
     const badges = (n: GraphNode) => {
       const evidence = rel.linked(n.id, "SUPPORTS", "in").filter(rel.current).length;
@@ -1812,10 +1826,12 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                       {held(n)}
                     </Meta>
                   </VStack>
-                  <Cluster>
-                    {undo(n)}
-                    <OpenButton onClick={() => openItem(n.key)} />
-                  </Cluster>
+                  <Trail>
+                    <Cluster>
+                      {undo(n)}
+                      <OpenButton onClick={() => openItem(n.key)} />
+                    </Cluster>
+                  </Trail>
                 </Split>
               </Box>
             );

@@ -115,7 +115,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
   const example = (
     <Card variant="outlined">
       <VStack gap="sm">
-        <Heading level={2}>Explore an example</Heading>
+        <Heading level={4} as="h2">Explore an example</Heading>
         <Text tone="secondary">
           Four people building Vine Context for a hackathon, over ten days: what they decided, what they changed their minds about, a disagreement they settled and one they didn't. It opens apart from your own
           contexts, and you can change anything in it.
@@ -152,7 +152,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
       <Card variant="outlined">
         <form onSubmit={run("create", () => onCreate(slug))}>
           <VStack gap="sm">
-            <Heading level={2}>Start a new context</Heading>
+            <Heading level={4} as="h2">Start a new context</Heading>
             <TextField label="Name" helperText={slug && slug !== name ? `It will be called ${slug}.` : "Lower-case letters, digits and dashes."} value={name} onChange={(e) => setName(e.target.value)} fullWidth autoComplete="off" />
             <HStack justify="end">
               <Button type="submit" variant="primary" pending={busy === "create"} disabled={!slug || !!busy}>
@@ -165,7 +165,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
       <Card variant="outlined">
         <form onSubmit={run("join", () => onJoin(code.trim()))}>
           <VStack gap="sm">
-            <Heading level={2}>Join with a code</Heading>
+            <Heading level={4} as="h2">Join with a code</Heading>
             <TextField label="Join code" helperText="It starts vine1_. Their Vine Context must be open to answer it." value={code} onChange={(e) => setCode(e.target.value)} fullWidth autoComplete="off" />
             <HStack justify="end">
               <Button type="submit" variant="primary" pending={busy === "join"} disabled={!code.trim() || !!busy}>
@@ -501,8 +501,8 @@ function App() {
       )}
       {working && isExample && !exampleSeen && (
         <Alert tone="info" variant="tinted" onDismiss={() => setExampleSeen(true)}>
-          This is an example, and here you are {String(booted?.name ?? "its creator")}, who started it. Drag the graph's slider back through ten days, select an item to see what it is linked to, and record things of your own. What you change stays in
-          this browser.{" "}
+          <strong>This is the demo.</strong> You are {String(booted?.name ?? "its creator")}, who started it. Drag the slider back through ten days, select an item to see its links, or record something of your own: it stays in this
+          browser.{" "}
           {settings.chat.kind === "none" && (
             <>
               <LinkButton onClick={() => setDialog("model")}>Turn on chat</LinkButton> to ask it things in plain words.{" "}
@@ -551,7 +551,7 @@ function App() {
   // The header over the main area: the way to the chats where they are hidden, the context, its people, and the panels.
   const graphOn = layout.graph;
   const panelOn = panelInline ? layout.panel : drawer === "panel";
-  const header = framed && (
+  const header = framed && (working || !showSidebar) && (
     <header style={{ display: "flex", alignItems: "center", gap: roomy ? "var(--squonk-spacing-md)" : "var(--squonk-spacing-xs)", padding: roomy ? "var(--squonk-spacing-sm) var(--squonk-spacing-md) var(--squonk-spacing-sm) var(--squonk-spacing-lg)" : "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", minHeight: roomy ? 60 : 52, borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
       {!showSidebar && (
         <IconButton
@@ -586,11 +586,15 @@ function App() {
       </div>
       {working && data && context && (
         <HStack gap={roomy ? "sm" : "xs"} align="center" style={{ flex: "none" }}>
-          <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} onEditName={() => setDialog("name")} />
+          <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} tiny={!roomy} onEditName={() => setDialog("name")} />
           {/* The graph is a page: its button says so in words, and takes you there and back. */}
-          <Button variant={graphOn ? "secondary" : "ghost"} aria-pressed={graphOn} aria-label="View the graph" onClick={() => setLayout((l) => ({ ...l, graph: !l.graph }))}>
-            <ExploreIcon /> {roomy ? "View the graph" : "Graph"}
-          </Button>
+          {roomy ? (
+            <Button variant={graphOn ? "secondary" : "ghost"} aria-pressed={graphOn} aria-label="View the graph" onClick={() => setLayout((l) => ({ ...l, graph: !l.graph }))}>
+              <ExploreIcon /> View the graph
+            </Button>
+          ) : (
+            <IconButton icon={<ExploreIcon />} label="View the graph" aria-pressed={graphOn} variant={graphOn ? "secondary" : "ghost"} onClick={() => setLayout((l) => ({ ...l, graph: !l.graph }))} />
+          )}
           <Toggle
             icon={panelOn ? <DetailPanelCloseIcon /> : <DetailPanelOpenIcon />}
             label={panelOn ? "Hide claims and questions" : "Show claims and questions"}
@@ -626,21 +630,28 @@ function App() {
     // The graph's page: the whole of the conversation's place, with the way back and the way on to Neo4j Browser.
     const graphPage = (
       <div style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <HStack gap="sm" align="center" justify="between" wrap style={{ padding: "var(--squonk-spacing-sm) var(--squonk-spacing-md) 0" }}>
+        <HStack gap="xs" align="center" justify="between" style={{ padding: "var(--squonk-spacing-sm) var(--squonk-spacing-md) 0" }}>
           <HStack gap="sm" align="center" style={{ minWidth: 0 }}>
-            <Button variant="ghost" onClick={() => setLayout((l) => ({ ...l, graph: false }))}>
-              <ArrowLeftIcon /> Back to the chat
-            </Button>
-            <Heading level={5} as="h2">
-              The graph
-            </Heading>
+            {roomy ? (
+              <Button variant="ghost" onClick={() => setLayout((l) => ({ ...l, graph: false }))}>
+                <ArrowLeftIcon /> Back to the chat
+              </Button>
+            ) : (
+              <IconButton icon={<ArrowLeftIcon />} label="Back to the chat" variant="ghost" onClick={() => setLayout((l) => ({ ...l, graph: false }))} />
+            )}
+            {roomy && (
+              <Heading level={5} as="h2">
+                The graph
+              </Heading>
+            )}
           </HStack>
-          <HStack gap="sm" align="center" wrap>
-            <Button variant="secondary" onClick={() => setDialog("cypher")}>
-              Show the Cypher
+          {/* One line at every width: a phone gets the short names. */}
+          <HStack gap="xs" align="center" style={{ flex: "none" }}>
+            <Button variant="secondary" aria-label="Show the Cypher" onClick={() => setDialog("cypher")}>
+              {roomy ? "Show the Cypher" : "Cypher"}
             </Button>
-            <Button variant="primary" onClick={() => setDialog("neo4j")}>
-              <ExternalLinkIcon /> View in Neo4j Browser
+            <Button variant="primary" aria-label="View in Neo4j Browser" onClick={() => setDialog("neo4j")}>
+              <ExternalLinkIcon /> {roomy ? "View in Neo4j Browser" : "Neo4j"}
             </Button>
           </HStack>
         </HStack>
@@ -763,35 +774,35 @@ function FirstChoice() {
       <Modal className="vine-modal" open title="Welcome to Vine Context" size="lg" closeOnBackdrop={false}>
         <VStack gap="md">
           <Text tone="secondary">
-            Vine Context keeps what a group knows as dated claims and open questions. It runs in this browser, with no account and no server, and shares straight with the people you invite.
+            What a group knows, kept as dated claims and open questions. It runs in this browser, with no account and no server, and shares straight with the people you invite.
           </Text>
-          <Grid minColumnWidth="16rem" gap="md">
-            <Card variant="outlined">
-              <VStack gap="sm">
-                <Heading level={3}>Explore the hackathon demo</Heading>
-                <Text tone="secondary">
-                  An example context, with its graph: four people building Vine Context for the Relate by Neo4j hackathon over ten days. Nothing is downloaded.
-                </Text>
-                <HStack justify="end">
-                  <Button variant="primary" onClick={() => choose(true)}>
-                    Explore the demo
-                  </Button>
-                </HStack>
-              </VStack>
+          <Grid minColumnWidth="15rem" gap="md">
+            <Card variant="outlined" className="vine-choice">
+              <div className="vine-choice-body">
+                <Heading level={5} as="h3">
+                  Explore the hackathon demo
+                </Heading>
+                <Text tone="secondary">An example context with its graph: four people building Vine Context over ten days. Nothing is downloaded.</Text>
+                <Button variant="primary" fullWidth onClick={() => choose(true)}>
+                  <ExploreIcon /> Explore the demo
+                </Button>
+              </div>
             </Card>
-            <Card variant="outlined">
-              <VStack gap="sm">
-                <Heading level={3}>Start fresh</Heading>
+            <Card variant="outlined" className="vine-choice">
+              <div className="vine-choice-body">
+                <Heading level={5} as="h3">
+                  Start fresh
+                </Heading>
                 <Text tone="secondary">Choose a name and what to download, then start a context or join one with a code.</Text>
-                <HStack justify="end">
-                  <Button variant="secondary" onClick={() => choose(false)}>
-                    Start fresh
-                  </Button>
-                </HStack>
-              </VStack>
+                <Button variant="secondary" fullWidth onClick={() => choose(false)}>
+                  Start fresh
+                </Button>
+              </div>
             </Card>
           </Grid>
-          <Text tone="muted">You can open the demo later from Start or join a context.</Text>
+          <Text tone="muted" style={{ fontSize: "var(--squonk-roles-type-small)" }}>
+            You can open the demo later from Start or join a context.
+          </Text>
         </VStack>
       </Modal>
     </div>

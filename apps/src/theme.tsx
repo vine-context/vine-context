@@ -2,11 +2,13 @@
 // colour mode. Inside an MCP Apps host the page colours (background, text,
 // borders) come from the host, so a view sits in the chat as if it belonged
 // there; everything else (type, controls, tones, spacing) is @squonkstack/ui's.
-// In a plain browser tab (`vine ui`, `vine demo`) it follows the system.
+// In a plain browser tab (`vine ui`, `vine demo`) it follows the system, with
+// the page colours and corners the browser app and vine-context.org use (palette.ts).
 
 import "@squonkstack/ui/styles.css";
 import "./base.css";
 import "./fonts.css";
+import { COLOURS, CORNERS } from "./palette";
 import { SquonkThemeProvider } from "@squonkstack/ui/theme-provider";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -43,14 +45,8 @@ function useSystemDark(): boolean {
   return dark;
 }
 
-/** Vine green: the leaf of the mark. */
-const BRAND = {
-  light: { primary: "#1f7a46", primaryGradientStart: "#2f9a5c" },
-  dark: { primary: "#7fd39d", primaryGradientStart: "#5fbf86" },
-};
-
 // Host style variable → @squonkstack/ui colour primitive.
-const HOST_COLOURS: [string, keyof typeof BRAND.light | string][] = [
+const HOST_COLOURS: [string, string][] = [
   ["--color-background-primary", "backgroundDefault"],
   ["--color-background-primary", "backgroundSurface"],
   ["--color-background-secondary", "backgroundSubtle"],
@@ -82,7 +78,8 @@ export function VineTheme({ children }: { children: ReactNode }) {
     const c = pick(look.styles?.variables?.[name], dark);
     if (c) fromHost[key] = c;
   }
-  const colours = { ...(dark ? BRAND.dark : BRAND.light), ...fromHost };
+  // Vine's own page colours, the browser app's, under whatever the host gives.
+  const colours = { ...(dark ? COLOURS.dark : COLOURS.light), ...fromHost };
 
   return (
     <SquonkThemeProvider
@@ -93,6 +90,7 @@ export function VineTheme({ children }: { children: ReactNode }) {
         deriveFromPrimary: true,
         neutralTint: 0.15,
         indicatorStyle: "underline",
+        ...CORNERS,
       }}
     >
       {children}

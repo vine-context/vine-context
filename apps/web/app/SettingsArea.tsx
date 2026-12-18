@@ -77,7 +77,7 @@ export function NameCard(p: { vine: Vine; name: string; onSaved(name: string): v
   return (
     <Card variant="outlined">
       <VStack gap="sm">
-        <Heading level={2}>Your name</Heading>
+        <Heading level={4} as="h2">Your name</Heading>
         <NameForm {...p} />
       </VStack>
     </Card>
@@ -173,7 +173,7 @@ function ConnectionCard() {
       <VStack gap="md">
         <VStack gap="xs">
           <HStack gap="sm" align="center" justify="between" wrap>
-            <Heading level={2}>Connection</Heading>
+            <Heading level={4} as="h2">Connection</Heading>
             <Button variant="ghost" disabled={checking} onClick={() => run(ice)}>
               <RefreshIcon /> Check again
             </Button>
@@ -313,7 +313,7 @@ export function SettingsArea({
             content: (
       <Card variant="outlined">
               <VStack gap="xs">
-                <Heading level={2}>This browser</Heading>
+                <Heading level={4} as="h2">This browser</Heading>
                 <Split>
                   <Text>Your key</Text>
                   <Text tone="secondary">{String(booted.fingerprint ?? "")}</Text>

@@ -114,7 +114,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
 
       <Card variant="outlined">
         <VStack gap="sm">
-          <Heading level={2}>What this browser can do</Heading>
+          <Heading level={4} as="h2">What this browser can do</Heading>
           {!checks ? (
             <Text tone="muted">Checking…</Text>
           ) : (
@@ -159,7 +159,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
 
       <Card variant="outlined">
         <VStack gap="sm">
-          <Heading level={2}>Search</Heading>
+          <Heading level={4} as="h2">Search</Heading>
           <Switch
             label="Search by meaning"
             helperText="A small sentence model, 34 MB. A question finds a claim that answers it even when they share no words. Off, search matches words only."
@@ -179,7 +179,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
 
       <Card variant="outlined">
         <VStack gap="sm">
-          <Heading level={2}>Chat</Heading>
+          <Heading level={4} as="h2">Chat</Heading>
           <Text tone="secondary">
             Chat lets you talk to your context in plain words: ask what the group knows, or tell it something to record. It is at its best with a model of your own: add its address and key here, and they stay in this
             browser.
@@ -233,7 +233,7 @@ function InstallCard({ way, onInstall }: { way: "prompt" | "ios" | "safari-mac";
   return (
     <Card variant="outlined">
       <VStack gap="sm">
-        <Heading level={2}>Install as an app</Heading>
+        <Heading level={4} as="h2">Install as an app</Heading>
         <Text tone="secondary">
           Installed, Vine Context opens in a window of its own, and the browser is much less likely to clear your contexts and the downloaded models when space runs short. It doesn't give it more space.
         </Text>

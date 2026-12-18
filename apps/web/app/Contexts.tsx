@@ -63,7 +63,7 @@ export function ContextsCard({
     <Card variant="outlined">
       <VStack gap="md">
         <VStack gap="xs">
-          <Heading level={2}>Contexts in this browser</Heading>
+          <Heading level={4} as="h2">Contexts in this browser</Heading>
           <Text tone="secondary">Each is a full copy, kept in this browser's storage for this site.</Text>
         </VStack>
         {contexts.length === 0 && <Text tone="muted">None yet.</Text>}
@@ -154,7 +154,7 @@ export function AboutCard({ vine, context, description, admin, onChanged }: { vi
     <Card variant="outlined">
       <VStack gap="md">
         <VStack gap="xs">
-          <Heading level={2}>About {context}</Heading>
+          <Heading level={4} as="h2">About {context}</Heading>
           <Text tone="secondary">What this context is for. Every member's agent keeps to it; with none, it saves all claims and questions.</Text>
         </VStack>
         {editing ? (
