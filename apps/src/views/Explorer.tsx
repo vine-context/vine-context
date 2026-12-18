@@ -109,6 +109,8 @@ const LINK_STYLE: Record<string, { tone?: string; variant?: "solid" | "dashed"; 
 };
 
 const struck = { textDecoration: "line-through" } as const;
+/** An item's ids, keys and signatures: what an agent or a query needs, and a person rarely does. */
+const TECHNICAL = /^(id|key|author|change|sig|signature|embedding)$|_(id|key)$/;
 
 /**
  * `fill` is for a host that gives the explorer a panel of its own (the browser app's graph panel): it leaves out
@@ -264,6 +266,26 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
     </VStack>
   );
 
+  // What a person reads first (who, when, where from); the ids and keys an agent or a query needs are folded away below.
+  const props = sel ? Object.entries(sel.props).filter(([k, v]) => v !== null && v !== undefined && v !== "" && k !== "text") : [];
+  const shown = props.filter(([k]) => !TECHNICAL.test(k));
+  const technical = props.filter(([k]) => TECHNICAL.test(k));
+  const facts = (list: [string, unknown][]) => (
+    <Grid as="dl" columns="max-content minmax(0, 1fr)" gap="xs" style={{ margin: 0, fontSize: "var(--squonk-roles-type-small)" }}>
+      {list.map(([k, v]) => (
+        <div key={k} style={{ display: "contents" }}>
+          <Text as="dt" tone="secondary">
+            {k.replace(/_/g, " ")}
+          </Text>
+          <Text as="dd" style={{ margin: 0, overflowWrap: "anywhere" }}>
+            {typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? when(v) : String(v)}
+          </Text>
+        </div>
+      ))}
+    </Grid>
+  );
+  const links = sel ? snap.edges.filter((e) => e.source === sel.id || e.target === sel.id) : [];
+
   const details = sel ? (
     <Card variant="outlined">
       <VStack gap="sm">
@@ -279,25 +301,17 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
         <Text tone={sel.ended ? "muted" : undefined} style={sel.ended ? struck : undefined}>
           {sel.title}
         </Text>
-        <Grid as="dl" columns="max-content minmax(0, 1fr)" gap="xs" style={{ margin: 0 }}>
-          {Object.entries(sel.props)
-            .filter(([k, v]) => v !== null && v !== undefined && v !== "" && k !== "text")
-            .map(([k, v]) => (
-              <div key={k} style={{ display: "contents" }}>
-                <Text as="dt" tone="secondary">
-                  {k.replace(/_/g, " ")}
-                </Text>
-                <Text as="dd" style={{ margin: 0, overflowWrap: "anywhere" }}>
-                  {typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? when(v) : String(v)}
-                </Text>
-              </div>
-            ))}
-        </Grid>
+        {facts(shown)}
+        {technical.length > 0 && (
+          <details>
+            <summary style={{ cursor: "pointer", color: "var(--squonk-colors-text-secondary)", fontSize: "var(--squonk-roles-type-small)" }}>Ids and signature</summary>
+            <div style={{ paddingBlockStart: "var(--squonk-spacing-xs)", fontSize: "var(--squonk-roles-type-small)" }}>{facts(technical)}</div>
+          </details>
+        )}
         <Heading as="h3" level={6}>Links</Heading>
+        {links.length === 0 && <Text tone="muted">Not linked to anything yet.</Text>}
         <VStack gap="xs">
-          {snap.edges
-            .filter((e) => e.source === sel.id || e.target === sel.id)
-            .map((e, i) => {
+          {links.map((e, i) => {
               const out = e.source === sel.id;
               const other = nodeById.get(out ? e.target : e.source);
               return (
@@ -326,8 +340,8 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
         {listed.length === 0 ? (
           <Text tone="muted">No items match.</Text>
         ) : (
-          <ScrollBox maxHeight="360px">
-            <VStack gap="xs">
+          <ScrollBox maxHeight={fill ? "none" : "360px"}>
+            <VStack gap="xs" style={{ fontSize: "var(--squonk-roles-type-small)" }}>
               {listed.slice(0, 100).map((n) => (
                 <LinkButton key={n.id}  variant="inherit" underline="hover" style={{ textAlign: "start" }} onClick={() => setSelected(n.id)}>
                   <Text as="span" tone="muted">
@@ -346,10 +360,12 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
   );
 
   return (
-    <VStack gap="md" style={fill ? { height: "100%", minHeight: 0 } : undefined}>
+    // In a panel of its own, wide: the graph and the details share the panel's height, and the details scroll.
+    // Narrow: the details go under the graph and the whole panel scrolls.
+    <VStack gap="md" style={fill ? { height: "100%", minHeight: 0, ...(wide ? {} : { overflowY: "auto" }) } : undefined}>
       {!fill && (
         <Heading as="h1" level={3}>
-          {snap.where}{" "}
+          {snap.where.replace(/^./, (c) => c.toUpperCase())}{" "}
           <Text as="span" tone="muted">
             · {snap.nodes.length} items, {snap.edges.length} links
           </Text>
@@ -358,9 +374,9 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
 
       {toolbar}
 
-      <Grid columns={wide ? "minmax(0, 1fr) 260px" : 1} gap="md" style={fill ? { flex: 1, minHeight: 0 } : undefined}>
-        <VStack gap="sm" style={fill ? { minHeight: 0, height: "100%" } : undefined}>
-          <div style={fill ? { flex: 1, minHeight: 240 } : { height: 420 }}>
+      <Grid columns={wide ? `minmax(0, 1fr) ${fill ? "320px" : "260px"}` : 1} gap="md" style={fill && wide ? { flex: 1, minHeight: 0, gridTemplateRows: "minmax(0, 1fr)" } : undefined}>
+        <VStack gap="sm" style={fill && wide ? { minHeight: 0, height: "100%" } : undefined}>
+          <div style={fill && wide ? { flex: 1, minHeight: 240 } : { height: fill ? 360 : 420 }}>
             <NetworkGraph
               label={`Graph of ${snap.nodes.length} items and ${snap.edges.length} links in ${snap.where}${at ? ", as it stood at the chosen time" : ""}`}
               style={{ height: "100%" }}
@@ -393,7 +409,7 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
           {snap.truncated && <Text tone="muted">Showing the most recent items only.</Text>}
         </VStack>
 
-        {details}
+        {fill && wide ? <div style={{ minHeight: 0, overflowY: "auto" }}>{details}</div> : details}
       </Grid>
       {error && <Alert tone="error">{error}</Alert>}
     </VStack>

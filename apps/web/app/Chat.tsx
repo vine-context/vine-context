@@ -302,7 +302,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
 
   if (!provider)
     return (
-      <Column>
+      <Column centred>
         <EmptyState
           icon={<ChatIcon />}
           title="Chat is off"
@@ -636,9 +636,9 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
 }
 
 /** The conversation's reading column, centred in whatever room the shell gives it. */
-function Column({ children }: { children: ReactNode }) {
+function Column({ children, centred = false }: { children: ReactNode; /** For a lone message with nothing above it: in the middle of the space, not at its top edge. */ centred?: boolean }) {
   return (
-    <div style={{ maxWidth: COLUMN, marginInline: "auto", padding: "var(--squonk-spacing-lg) var(--squonk-spacing-md)" }}>
+    <div style={{ maxWidth: COLUMN, marginInline: "auto", padding: "var(--squonk-spacing-lg) var(--squonk-spacing-md)", ...(centred ? { minHeight: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center", paddingBlockEnd: "12vh" } : {}) }}>
       <VStack gap="lg">{children}</VStack>
     </div>
   );

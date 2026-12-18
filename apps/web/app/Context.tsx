@@ -232,7 +232,7 @@ export function People({ vine, context, data, canInvite = true, compact = false,
   return (
     <VStack gap="lg">
       <VStack gap="sm">
-        {!compact && <Heading level={2}>People</Heading>}
+        {!compact && <Heading level={4} as="h2">People</Heading>}
         {people.map((p) => (
           <Split key={p.fingerprint ?? p.name}>
             <HStack gap="xs" align="center">

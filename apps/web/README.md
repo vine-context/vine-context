@@ -60,8 +60,8 @@ views in `apps/src` (`app/`):
   search vectors) and opens Neo4j Browser, to paste into a database the
   person connects it to. A context lives inside the tab, where nothing can
   reach it over Bolt, so the graph is never put in an address. Your **name**
-  has a pencil beside it wherever it is shown (the sidebar, the people list,
-  a new chat's greeting), which opens a form over the page. Which panels are
+  at the foot of the sidebar is a button, and has a pencil beside it in the
+  people list and a new chat's greeting: each opens a form over the page. Which panels are
   open and their sizes are kept between visits (`vine-layout`; the example keeps its
   own, `vine-layout-example`, and starts with the graph open and the panel
   put away). Narrower screens open

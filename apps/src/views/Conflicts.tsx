@@ -30,8 +30,8 @@ const label = (i: Item) => String(i.text ?? i.title ?? i.name ?? i.id ?? "");
 
 // Secondary detail lines, one step down the theme's text-size ladder.
 const small = { fontSize: "var(--squonk-roles-type-small)" } as const;
-// Each side takes an equal share of the row and wraps under the other when narrow.
-const sideStyle = { flex: "1 1 14em", minWidth: 0 } as const;
+const sideStyle = { minWidth: 0 } as const;
+const rule = { flex: 1, height: 1, background: "var(--squonk-roles-color-divider)" } as const;
 
 function split(row: Record<string, unknown>) {
   const entries = Object.entries(row);
@@ -52,9 +52,15 @@ function Side({ item }: { item: [string, Item] | undefined }) {
     <Block padding="sm" radius="base" background="subtle" bordered style={sideStyle}>
       <VStack gap="xs">
         <Text>{label(i)}</Text>
-        <Text tone="muted" style={small}>
-          {typeof i.id === "string" && <Code>{i.id}</Code>} {typeof i.recorded_by === "string" && <>· {i.recorded_by}</>}{" "}
-          {typeof i.recorded_at === "string" && <>· {when(i.recorded_at)}</>}
+        {/* Who and when lead; the id an agent would use follows, quietly. */}
+        <Text tone="muted" style={{ ...small, overflowWrap: "anywhere" }}>
+          {[typeof i.recorded_by === "string" ? i.recorded_by : "", typeof i.recorded_at === "string" ? when(i.recorded_at) : ""].filter(Boolean).join(" · ")}
+          {typeof i.id === "string" && (
+            <>
+              {" · "}
+              <Code>{i.id}</Code>
+            </>
+          )}
         </Text>
       </VStack>
     </Block>
@@ -110,13 +116,20 @@ export function Conflicts({ b }: { b: Bridge }) {
           return (
             <Card key={i} variant="outlined">
               <VStack gap="sm">
-                <HStack gap="sm" align="stretch" wrap>
+                {/* One over the other at every width, so the pair reads the same in a narrow panel and a wide page. */}
+                <VStack gap="xs">
                   <Side item={a} />
-                  <Text as="span" tone="error" weight="bold" style={{ ...small, alignSelf: "center", marginInline: "auto" }}>
-                    {c ? "vs" : ""}
-                  </Text>
+                  {c && (
+                    <HStack gap="sm" align="center" aria-hidden="true">
+                      <div style={rule} />
+                      <Text as="span" tone="error" weight="bold" style={small}>
+                        can’t both be true
+                      </Text>
+                      <div style={rule} />
+                    </HStack>
+                  )}
                   <Side item={c} />
-                </HStack>
+                </VStack>
                 <Split align="center" wrap>
                   <Text as="span" tone="muted" style={small}>
                     {details.map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? when(v) : String(v)}`).join(" · ")}

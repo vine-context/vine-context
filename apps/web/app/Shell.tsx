@@ -12,7 +12,7 @@ import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@squonkstack/ui/dropdown-menu";
 import { HStack } from "@squonkstack/ui/hstack";
-import { AddIcon, ArrowLeftIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, LayersIcon, LogInIcon, SettingsIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ArrowLeftIcon, CheckIcon, ChevronDownIcon, DeleteIcon, LayersIcon, LogInIcon, SettingsIcon } from "@squonkstack/ui/icon";
 import { Link } from "@squonkstack/ui/link";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import type { IconProps } from "@squonkstack/ui/icon";
@@ -220,26 +220,24 @@ export function SidebarBody(p: SidebarProps) {
         </Link>
       </div>
       <div style={{ borderTop: "1px solid var(--squonk-roles-color-divider)", padding: "var(--squonk-spacing-sm)" }}>
-        <HStack gap="sm" align="center" justify="between">
-          <HStack gap="xs" align="center" style={{ minWidth: 0 }}>
+        <HStack gap="xs" align="center" justify="between">
+          {/* You: the whole of it opens the form that changes your name, so the name keeps the row's width. */}
+          <button type="button" className="vine-you" aria-label="Change your name" title="Change your name" onClick={p.onEditName}>
             {(p.you?.name ?? p.name) && <Avatar name={String(p.you?.name ?? p.name)} />}
-            <VStack gap="none" style={{ minWidth: 0 }}>
-              <HStack gap="none" align="center" style={{ minWidth: 0 }}>
-                <Text truncate weight="bold">
+            <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: "var(--squonk-spacing-xxs)", minWidth: 0 }}>
+                <Text as="span" truncate weight="bold">
                   {p.you?.name ?? p.name ?? "You"}
                 </Text>
-                <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={p.onEditName} />
-              </HStack>
+              </span>
               {p.you?.role && (
-                <Text tone="muted" style={small}>
-                  {String(p.you.role)} of this context
+                <Text as="span" tone="muted" style={small}>
+                  {String(p.you.role).replace(/^./, (c) => c.toUpperCase())}
                 </Text>
               )}
-            </VStack>
-          </HStack>
-          <HStack gap="none">
-            <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={p.onSettings} />
-          </HStack>
+            </span>
+          </button>
+          <IconButton icon={<SettingsIcon />} label="Settings" tooltip variant="ghost" onClick={p.onSettings} />
         </HStack>
       </div>
     </div>
@@ -247,11 +245,11 @@ export function SidebarBody(p: SidebarProps) {
 }
 
 /** Who is in the context, as faces in the header; the list and the way to invite open from them. */
-export function PeopleStack({ vine, context, data, canInvite, compact = false, onEditName }: { vine: Vine; context: string; data: ContextData; canInvite: boolean; /** A phone's header: fewer faces, and no words. */ compact?: boolean; onEditName?(): void }) {
+export function PeopleStack({ vine, context, data, canInvite, compact = false, tiny = false, onEditName }: { vine: Vine; context: string; data: ContextData; canInvite: boolean; /** A phone's header: fewer faces, and no words. */ compact?: boolean; /** The narrowest header: one face and a count, so the context's name keeps its room. */ tiny?: boolean; onEditName?(): void }) {
   const people: Row[] = (data.info.people ?? []).filter((p: Row) => !p.removed_at);
   const others = people.filter((p) => p.name !== data.info.you?.name);
   const linked = others.filter((p) => p.online).length;
-  const shown = people.slice(0, compact ? 2 : 4);
+  const shown = people.slice(0, tiny ? 1 : compact ? 2 : 4);
   // Names that would show the same initials are told apart (the example's three are all CR).
   const apart = distinctInitials(people.map((p) => String(p.name)));
   return (
@@ -264,7 +262,7 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false, o
         <button
           type="button"
           aria-label={`People: ${people.length}, ${linked} linked`}
-          style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: "var(--squonk-spacing-sm)", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", borderRadius: "var(--squonk-roles-radius-list-item)" }}
+          style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: tiny ? "var(--squonk-spacing-xxs)" : "var(--squonk-spacing-sm)", padding: tiny ? "var(--squonk-spacing-xs) 0" : "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", borderRadius: "var(--squonk-roles-radius-list-item)" }}
         >
           <span style={{ display: "flex" }}>
             {shown.map((p, i) => (
@@ -298,13 +296,13 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false, o
 export function ContextPanel({ vine, context, data, refresh, tab, onTab, onAsk, inDrawer = false }: { vine: Vine; context: string; data: ContextData; refresh(): Promise<void>; tab: Layout["tab"]; onTab(t: Layout["tab"]): void; onAsk(text: string): void; /** In a drawer, which has its own padding and scroll. */ inDrawer?: boolean }) {
   const count = (n: number, tone = "neutral") => <Badge tone={tone}>{n}</Badge>;
   return (
-    <div style={inDrawer ? undefined : { height: "100%", overflowY: "auto", minHeight: 0 }}>
+    <div className={inDrawer ? "vine-panel-narrow" : undefined} style={inDrawer ? undefined : { height: "100%", overflowY: "auto", minHeight: 0 }}>
       <div style={inDrawer ? undefined : { padding: "0 var(--squonk-spacing-md) var(--squonk-spacing-md)" }}>
         <Tabs
           key={context}
           listLabel="The context"
           variant="line"
-          fitted={!inDrawer}
+          fitted
           lazy
           stickyTop="0"
           stickyBackground="page"

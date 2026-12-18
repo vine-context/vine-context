@@ -46,3 +46,44 @@ html {
 .vine-modal > * {
   flex-shrink: 0;
 }
+
+/* The first visit's two choices: cards of one height, each with its button on the same line at the foot. */
+.vine-choice {
+  height: 100%;
+  box-sizing: border-box;
+}
+.vine-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--squonk-spacing-sm);
+  height: 100%;
+}
+.vine-choice-body > :last-child {
+  margin-top: auto;
+}
+
+/* You, at the foot of the sidebar: a button that looks like the name it changes. */
+.vine-you {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: var(--squonk-spacing-xs);
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  padding: var(--squonk-spacing-xxs);
+  border-radius: var(--squonk-roles-radius-list-item);
+}
+.vine-you:hover {
+  background: var(--squonk-colors-tone-neutral-subtle);
+}
+.vine-you:focus-visible {
+  outline: 2px solid var(--squonk-colors-border-focus, currentColor);
+  outline-offset: 2px;
+}
+
+/* The context panel in a phone's drawer: three tabs with their counts fit the width without the last being cut. */
+.vine-panel-narrow [role="tab"] {
+  padding-inline: var(--squonk-spacing-xs);
+  min-width: 0;
+}
