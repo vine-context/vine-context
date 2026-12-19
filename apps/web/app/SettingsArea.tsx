@@ -56,7 +56,8 @@ export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine;
             ? "Others see it beside what you record. Keep this one or type your own; you can change it later."
             : "What others see beside what you record, in every context in this browser."}
         </Text>
-        <FieldRow>
+        {/* In a dialog the field takes the full width, with the buttons under it. */}
+        <FieldRow stack={Boolean(onCancel || first)}>
           <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" autoFocus={Boolean(onCancel || first)} />
           {onCancel && (
             <Button variant="ghost" disabled={busy} onClick={onCancel}>
