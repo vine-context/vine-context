@@ -87,3 +87,15 @@ html {
   padding-inline: var(--squonk-spacing-xs);
   min-width: 0;
 }
+
+/* "Thinking…" while a reply is on its way: a wave of shade runs across the letters, one after another (Chat.tsx, Wave). */
+.vine-wave > span {
+  animation: vine-wave 1.6s ease-in-out infinite;
+}
+@keyframes vine-wave {
+  0%, 60%, 100% { opacity: 0.45; }
+  30% { opacity: 1; color: var(--squonk-roles-color-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vine-wave > span { animation: none; }
+}

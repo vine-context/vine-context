@@ -2,7 +2,7 @@
 //   npx vitest run --config apps/web/vitest.config.ts
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
-import { addTurn, askTurn, classify, FIRST_PERSON, kindAsk, isOpenQuestion, NO_ANSWER, sameWords, sharesSubject, turn, type Item } from "./models/chat.js";
+import { classify, FIRST_PERSON, kindAsk, NO_ANSWER, sameWords, sharesSubject, turn, type Item } from "./models/chat.js";
 import { freeReply, harnessSystem, repeats, unlooped, type History } from "./models/harness.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
@@ -258,60 +258,6 @@ describe("freeReply", () => {
     const model = replying("Good to know.");
     expect(await freeReply(model, h, history, "This is my personal chat.", [])).toBe("Good to know.");
     expect(model.sent).toEqual([2]);
-  });
-});
-
-describe("Ask / Add, for a model in the browser", () => {
-  const items: Item[] = [
-    { id: "c1", kind: "claim", text: "The hackathon submission is due on 12 December.", rerank: 6 },
-    { id: "q1", kind: "question", text: "Who will record the demo video?", rerank: 2 },
-    { id: "c2", kind: "claim", text: "The rent is 1,200 a month.", rerank: -11.4 },
-  ];
-  const holding = { search: async () => items };
-
-  it("Ask answers from what bears on it, in one model call", async () => {
-    const model = scripted({ answer: "It is due on 12 December." });
-    const a = await askTurn(model, "When is the submission due?", holding);
-    expect(a).toMatchObject({ reply: "It is due on 12 December.", unanswered: false });
-    // The unrelated item is left out of what the model reads and what is shown.
-    expect(a.found.map((f) => f.id)).toEqual(["c1", "q1"]);
-    expect(model.asked).toHaveLength(1);
-    expect(model.asked[0]!.user).not.toContain("rent");
-  });
-
-  it("Ask says so when nothing answers it, with no model call when nothing bears on it", async () => {
-    const none = scripted({});
-    expect(await askTurn(none, "Where is the party?", empty)).toMatchObject({ reply: "", unanswered: true });
-    expect(none.asked).toHaveLength(0);
-    const unsure = scripted({ answer: "The notebook doesn't have that yet." });
-    expect(await askTurn(unsure, "Who is the landlord?", holding)).toMatchObject({ reply: "", unanswered: true });
-  });
-
-  it("Add tells an open question from a claim by the page's rule, not the model's", () => {
-    for (const q of ["Is lunch included?", "We don't know who locks up", "Not sure when the lease ends", "Open question: who has the key", "No idea where the van is"]) expect(isOpenQuestion(q), q).toBe(true);
-    for (const c of ["The lease ends on 30 June.", "Maya has the meter key.", "I booked the venue for Friday", "Nobody should park out front"]) expect(isOpenQuestion(c), c).toBe(false);
-  });
-
-  it("Add records a claim, naming the person, with no first step", async () => {
-    const model = scripted({ name: { text: "Craig booked the venue for Friday." }, link: { how: "none" } });
-    const r = await addTurn(model, "I booked the venue for Friday.", empty, "Craig");
-    expect(r).toMatchObject({ tool: "add_claim", args: { text: "Craig booked the venue for Friday." } });
-    expect(model.asked.map((a) => a.user.split(":")[0])).toEqual(["Person"]);
-  });
-
-  it("Add records an open question, and not one already open", async () => {
-    const model = scripted({});
-    expect(await addTurn(model, "Open question: who has the spare key?", empty)).toMatchObject({ tool: "ask_question", args: { text: "Who has the spare key?" } });
-    const r = await addTurn(model, "Who will record the demo video?", holding);
-    expect(r.already?.id).toBe("q1");
-    expect(model.asked).toHaveLength(0);
-  });
-
-  it("Add links a new fact to the open question it answers", async () => {
-    const model = scripted({ link: { how: "answers" } });
-    const near = { search: async () => [items[1]!] };
-    const r = await addTurn(model, "Ana will record the demo video.", near);
-    expect(r).toMatchObject({ tool: "add_claim", args: { text: "Ana will record the demo video.", answers: ["q1"] }, target: { id: "q1" } });
   });
 });
 

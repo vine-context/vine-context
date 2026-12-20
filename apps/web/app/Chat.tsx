@@ -35,7 +35,7 @@ import { LinkButton } from "../../src/linkbutton.js";
 import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
-import { addTurn, APP_OPTIONS, asItems, askTurn, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Mode, type Notebook } from "../models/chat.js";
+import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Notebook } from "../models/chat.js";
 import { checkGpu, fit, GpuLost, lostAt, type Gpu } from "../models/gpu.js";
 import { doesOf, freeReply, HISTORY, recall, SERVER_HISTORY, type History } from "../models/harness.js";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
@@ -210,6 +210,22 @@ export interface ChatProps {
   onEditName(): void;
 }
 
+/** Text with a wave of shade running across it, a letter at a time: the page is working on it. */
+function Wave({ text }: { text: string }) {
+  return (
+    <span className="vine-wave" role="status" aria-label={text}>
+      {[...text].map((ch, i) => (
+        <span key={i} aria-hidden style={{ animationDelay: `${i * 0.07}s` }}>
+          {ch === " " ? "\u00a0" : ch}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** How long a reply from a model on this device runs before the chat says that such models can be slow. */
+const SLOW_MS = 8000;
+
 /** The graphics check, once a visit: it doesn't change while the page is open. */
 let gpuCheck: Promise<Gpu> | undefined;
 
@@ -232,15 +248,6 @@ function useCantRun(config: ProviderConfig): string | undefined {
   }, [model]);
   return why;
 }
-
-const MODE_KEY = "vine-chat-mode";
-const readMode = (): Mode => {
-  try {
-    return localStorage.getItem(MODE_KEY) === "add" ? "add" : "ask";
-  } catch {
-    return "ask";
-  }
-};
 
 export function Chat({ vine, profile, context, config, data, chatId, onChatId, onSaved, ask, onAsked, onModel, onEditName }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -267,19 +274,15 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   /** The id the messages on screen are saved under. */
   const current = useRef<string | undefined>(undefined);
   const provider = providerFor(config);
-  /** A model in the browser is given one short job a message: the person says which, Ask or Add. */
-  const switched = config.kind === "webllm";
-  const [mode, setMode] = useState<Mode>(readMode);
   const cantRun = useCantRun(config);
-  const chooseMode = (m: Mode) => {
-    setMode(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-      // Not kept: it holds for this visit.
-    }
-    input.current?.focus();
-  };
+  /** A reply from a model on this device is taking a while: said under "Thinking…", with the faster way. */
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!busy || config.kind !== "webllm") return;
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [busy, config.kind]);
   // Another model starts afresh: what the last one couldn't do says nothing about it.
   useEffect(() => {
     noTools.current = false;
@@ -473,48 +476,6 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
     return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
   }
 
-  /** A turn with the Ask / Add switch: one short job for the model in the browser. */
-  async function asSwitched(say: string, seconds: () => number, as: Mode) {
-    // Kept in the conversation like any other turn, so a model chosen later in this chat still has it.
-    const said = (text: string) => {
-      wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
-      trimWire(wire.current);
-    };
-    if (as === "ask") {
-      setWorking([RECALL]);
-      const a = await askTurn(provider!, say, notebook);
-      const steps: Step[] = [{ tool: "recall", args: { query: say }, result: a.found.map((f) => ({ kind: f.kind, text: f.text })) }];
-      said(a.unanswered ? "The context doesn't answer that yet." : a.reply);
-      if (a.unanswered)
-        add({
-          from: "vine",
-          text: a.found.length ? "What the context holds doesn't answer that yet. The closest items are below." : "The context doesn't have anything on that yet.",
-          items: a.found,
-          steps,
-          suggest: { tool: "ask_question", args: { text: say } },
-          seconds: seconds(),
-        });
-      else add({ from: "vine", text: a.reply, items: a.found, steps, seconds: seconds() });
-      return;
-    }
-    setWorking(["Recording it"]);
-    const r = await addTurn(provider!, say, notebook, data.info.you?.name);
-    if (r.already) {
-      said(r.tool === "ask_question" ? "That is already an open question." : "The context already has that.");
-      add({ from: "vine", text: r.tool === "ask_question" ? "That is already an open question." : "The context already has that.", items: [r.already], seconds: seconds() });
-      return;
-    }
-    let step: Step;
-    try {
-      step = { tool: r.tool, args: r.args, result: await vine.call<Row>(context, r.tool, r.args) };
-    } catch (e) {
-      step = { tool: r.tool, args: r.args, error: String((e as Error)?.message ?? e) };
-    }
-    const done = step.error ? "That couldn't be recorded." : r.tool === "ask_question" ? "Added to the open questions." : r.target ? `Recorded. ${LINKED[Object.keys(LINKED).find((h) => r.args[h]?.length) ?? ""] ?? "Linked to"}: "${r.target.text}"` : "Recorded.";
-    said(step.error ? done : `${done} (${r.tool === "ask_question" ? "Open question" : "Claim"}: "${String(r.args.text ?? "")}")`);
-    add({ from: "vine", text: done, steps: [step], seconds: seconds() });
-  }
-
   async function send(text?: string) {
     const say = (text ?? draft).trim();
     if (!say || busy || !loaded) return;
@@ -545,11 +506,6 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       }
       await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
       setLoading(undefined);
-      if (switched) {
-        // A starter, or a view's "ask my agent", is a question whichever way the switch is set.
-        await asSwitched(say, seconds, text === undefined ? mode : "ask");
-        return;
-      }
       const { reply, found, kind } = await asHarness(say);
       const id = add({ from: "vine", ...reply, seconds: seconds(), capturing: true });
       setWorking([]);
@@ -625,7 +581,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={onEditName} />
               </HStack>
               <Text tone="secondary">
-                {switched ? `Ask what ${context} holds, or switch to Add to record a fact, a decision or an open question for the group.` : "Chat as you would anywhere."} {switched ? "" : harnessed ? "Replies draw on what this context holds, and anything worth keeping is recorded for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
+                Chat as you would anywhere. {harnessed ? "Replies draw on what this context holds, and anything worth keeping is recorded for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
               </Text>
               <HStack gap="xs" wrap justify="center">
                 {starters.map((s) => (
@@ -673,7 +629,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 {m.suggest && <SuggestionCard s={m.suggest} onRecord={() => record(m)} onDismiss={() => patch(m.id, (x) => ({ ...x, suggest: undefined }))} />}
                 {m.capturing && (
                   <Text tone="muted" style={small}>
-                    Recording anything worth keeping…
+                    <Wave text="Recording anything worth keeping…" />
                   </Text>
                 )}
                 {m.steps && m.steps.length > 0 && (
@@ -698,7 +654,17 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                   {w}
                 </Text>
               ))}
-              <Text tone="muted">Thinking…</Text>
+              <Text tone="muted">
+                <Wave text="Thinking…" />
+              </Text>
+              {slow && (
+                <Text tone="muted" style={small}>
+                  The model is running on this device, which can be slow, more so on a phone. Your own model's key gives much faster replies.{" "}
+                  <LinkButton style={small} onClick={onModel}>
+                    Add a key
+                  </LinkButton>
+                </Text>
+              )}
             </VStack>
           )}
           <div ref={end} />
@@ -709,24 +675,12 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
           <VStack gap="sm">
             {loading && <Progress label="Loading the chat model" value={loading.value} note={loading.note} />}
             <Block bordered radius="lg" padding="xs" background="surface">
-              {switched && (
-                <HStack gap="xxs" role="group" aria-label="What this message is" style={{ paddingBlockEnd: "var(--squonk-spacing-xxs)" }}>
-                  {(["ask", "add"] as const).map((m) => (
-                    <Button key={m} variant={mode === m ? "secondary" : "ghost"} aria-pressed={mode === m} disabled={busy} onClick={() => chooseMode(m)} style={small}>
-                      {m === "ask" ? "Ask" : "Add"}
-                    </Button>
-                  ))}
-                  <Text tone="muted" style={{ ...small, alignSelf: "center", paddingInlineStart: "var(--squonk-spacing-xs)" }}>
-                    {mode === "ask" ? "Answered from the context" : "Saved for the group"}
-                  </Text>
-                </HStack>
-              )}
               <HStack gap="xs" align="end">
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Textarea
                     ref={input}
                     aria-label="Message"
-                    placeholder={!switched ? `Message ${context}` : mode === "ask" ? `Ask ${context}` : "Add a fact or an open question"}
+                    placeholder={`Message ${context}`}
                     rows={1}
                     autoResize
                     fullWidth
@@ -749,12 +703,9 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
               <Button variant="secondary" aria-label={`Chat model: ${provider.label}. Change it`} onClick={onModel}>
                 <ChatIcon /> {provider.label} <ChevronDownIcon />
               </Button>
-              {/* With the switch, the line beside it says what each does. */}
-              {!switched && (
-                <Text tone="muted" style={small}>
-                  {harnessed ? "Replies freely, records what is worth keeping" : "Reads and records in this context"}
-                </Text>
-              )}
+              <Text tone="muted" style={small}>
+                {harnessed ? "Replies freely, records what is worth keeping" : "Reads and records in this context"}
+              </Text>
               {config.kind === "webllm" && (
                 <LinkButton style={small} onClick={onModel}>
                   <KeyIcon /> Add your own model's key for better replies

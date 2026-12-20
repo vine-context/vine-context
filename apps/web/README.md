@@ -97,29 +97,20 @@ views in `apps/src` (`app/`):
     loose (it can conflate or drop part of a message), and the suggestions
     were right on the three messages tried. The chat test sets score the
     old one-action loop (`turn`, unchanged), not this.
-- **Ask / Add, for the model in the browser** (since 20 Dec 2026, Craig's call:
-  phones struggled with the free chat). With SmolLM2 in the browser, the chat
-  box has a switch, and the model gets one short job a message instead of the
-  three to five calls of the free chat (`askTurn` and `addTurn` in
-  `models/chat.ts`):
-  - **Ask** searches the context and has the model answer from the three items
-    that bear on it most, which are shown under the answer. When nothing
-    answers it, the reply says so and offers to add it to the open questions.
-  - **Add** records the note. Whether it is a claim or an open question is the
-    page's rule (`isOpenQuestion`: ends in "?", or starts "we don't know", "not
-    sure", "open question:"…), not the model's; the model only names the person
-    in place of "I" and says how a new fact relates to the closest item, as
-    before. Something already there is shown, not recorded twice.
-  - A starter, or a view's "ask my agent", is always an Ask.
+- **A model in the browser on a weak device** (20 Dec 2026, Craig's calls:
+  phones struggled). An Ask / Add switch was tried for it the same day and
+  taken out again in favour of what follows.
   - **Chat is turned off with a note** where the device can't run the model:
     no WebGPU, no half-precision shaders, a software adapter, or a device that
     reports 2 GB of memory or less (`fit`, `models/gpu.ts`). The note points to
     the Claims and Questions panel and to a model server.
+  - **Waiting shows**: "Thinking…" and "Recording anything worth keeping…" have
+    a wave of shade running across their letters (`Wave`, `.vine-wave` in
+    `app/shell.css`; still for anyone who asks for reduced motion). When a
+    reply from the model in the browser takes more than 8 s, a line under it
+    says such models can be slow, more so on a phone, with a way to add a key.
   - The engine makes room for 2,048 tokens instead of WebLLM's 4,096
     (`CONTEXT_WINDOW`, `models/provider.ts`), which is memory a phone hasn't got.
-  - Checked: unit tests with a scripted model, and screenshots in Chromium with
-    WebGPU stubbed (ui-review/phones in the project files). Not checked: a real
-    reply from SmolLM2 with the switch, or any real phone.
 - **Graph** (`app/Graph.tsx`) is vine's explorer view, `apps/src/views/Explorer.tsx`,
   with `fill` so it takes the panel's height and leaves out its own heading. The views are MCP Apps; `app/bridge.ts` gives them the bridge
   they expect, backed by the worker in place of an MCP host.
