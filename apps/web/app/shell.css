@@ -46,6 +46,15 @@ html {
 .vine-modal > * {
   flex-shrink: 0;
 }
+/* Its buttons stay in view at its foot while the rest scrolls under them (the chat model dialog at 1280x800 was 35px too tall). */
+.vine-modal > [class*="footer"] {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 12px 0 24px;
+  background: inherit;
+  z-index: 1;
+}
 
 /* The first visit's two choices: cards of one height, each with its button on the same line at the foot. */
 .vine-choice {
