@@ -35,7 +35,7 @@ import { LinkButton } from "../../src/linkbutton.js";
 import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
-import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Notebook } from "../models/chat.js";
+import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Capture, type Classified, type Item, type Notebook } from "../models/chat.js";
 import { checkGpu, fit, GpuLost, lostAt, type Gpu } from "../models/gpu.js";
 import { doesOf, freeReply, HISTORY, recall, SERVER_HISTORY, type History } from "../models/harness.js";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
@@ -455,16 +455,23 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   };
 
   /** A free reply with the context plugged in: looked up before, and anything worth keeping offered after. */
-  async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified }> {
+  async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified; captured?: Promise<Capture | undefined> }> {
     setWorking([RECALL]);
     const past = history();
+    // The search by the message's own words runs while the model reads it (the search is in the worker, the model
+    // on the graphics or a server): when the model adds nothing to look up by, it is the search used.
+    const byWords = recall(notebook, say);
     // What the message does, read with the chat before it: "we will do them" is a decision only beside what "them"
     // was (Craig, 20 Dec 2026: it was recorded as "The group has decided to carry out the actions under discussion").
     // Asked first, so news is acknowledged, and kept for the after-turn hook.
     const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }, past).catch(() => undefined);
     // Looked up by what the message means as well as its words: "we will do them" on its own finds nothing.
     const query = kind?.text.trim() && kind.tool !== "answer" ? `${kind.text.trim()} ${say}` : say;
-    const found = await recall(notebook, query);
+    const found = query === say ? await byWords : await recall(notebook, query);
+    // A model behind a server takes several requests at once (Craig, 20 Dec 2026): what to record is worked out while
+    // the reply is written, not after it. A model in the browser answers one request at a time (WebLLM holds a lock
+    // per model), so there it would only queue behind the reply, and stays after it.
+    const captured = config.kind === "openai" ? capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind).catch(() => undefined) : undefined;
     const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name, recorded: recordedHere() };
     // A model behind a server can follow the whole conversation; a small one in the browser copies its last reply if given much.
     const keep = config.kind === "openai" ? SERVER_HISTORY : HISTORY;
@@ -473,7 +480,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
     if (!text) text = await freeReply(provider!, h, past, say, found, kind ? doesOf(kind.tool) : "other", keep);
     wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
     trimWire(wire.current);
-    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
+    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind, captured };
   }
 
   async function send(text?: string) {
@@ -506,13 +513,13 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       }
       await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
       setLoading(undefined);
-      const { reply, found, kind } = await asHarness(say);
+      const { reply, found, kind, captured } = await asHarness(say);
       const id = add({ from: "vine", ...reply, seconds: seconds(), capturing: true });
       setWorking([]);
       // The after-turn hook: is there something here the group would want kept? It is recorded straight away, as a
       // model with tools would, and its receipt joins the reply: vine holds the write for ten seconds, so it can be undone there.
       try {
-        const c = await capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind);
+        const c = await (captured ?? capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind));
         if (!c) patch(id, (m) => ({ ...m, capturing: false }));
         else {
           let step: Step;

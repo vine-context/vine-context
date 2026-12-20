@@ -111,6 +111,15 @@ views in `apps/src` (`app/`):
     says such models can be slow, more so on a phone, with a way to add a key.
   - The engine makes room for 2,048 tokens instead of WebLLM's 4,096
     (`CONTEXT_WINDOW`, `models/provider.ts`), which is memory a phone hasn't got.
+- **Steps that run side by side** (20 Dec 2026, Craig): the search by the
+  message's own words runs while the model reads the message, and is the one
+  used when the model adds nothing to look up by. With a model server that
+  turns tools down, what to record (the naming and link steps) is worked out
+  while the reply is written, not after it: checked in Chromium with a stand-in
+  server whose reply took 3 s, the link step was asked 10 ms after the reply
+  was, and the receipt came with the reply. A model in the browser answers one
+  request at a time (WebLLM holds a lock per model), so there it stays after
+  the reply; running both at once there would take a second copy of the model.
 - **Graph** (`app/Graph.tsx`) is vine's explorer view, `apps/src/views/Explorer.tsx`,
   with `fill` so it takes the panel's height and leaves out its own heading. The views are MCP Apps; `app/bridge.ts` gives them the bridge
   they expect, backed by the worker in place of an MCP host.
