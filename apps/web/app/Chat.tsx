@@ -37,7 +37,7 @@ import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
 import { addTurn, APP_OPTIONS, asItems, askTurn, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Mode, type Notebook } from "../models/chat.js";
 import { checkGpu, fit, GpuLost, lostAt, type Gpu } from "../models/gpu.js";
-import { doesOf, freeReply, recall, type History } from "../models/harness.js";
+import { doesOf, freeReply, HISTORY, recall, SERVER_HISTORY, type History } from "../models/harness.js";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
 import { loadChat, saveChat } from "./chats.js";
@@ -435,27 +435,56 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   const history = (): History =>
     wire.current.filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim() && !m.tool_calls).map((m) => ({ role: m.role, content: m.content }));
 
+  /**
+   * What this chat has recorded that is still current: the receipts under earlier replies. The model sees only the
+   * words of earlier turns, so it is told these too (Craig, 20 Dec 2026: asked whether it could see the claims just
+   * recorded, it found only the one that search happened to bring back).
+   */
+  const recordedHere = (): Item[] => {
+    const current = new Set([...data.claims, ...data.questions].map((r) => String(r.id)));
+    return messages.flatMap((m) =>
+      (m.steps ?? []).flatMap((s): Item[] => {
+        const id = (s.result as Row | undefined)?.id;
+        if (s.error || (s.tool !== "add_claim" && s.tool !== "ask_question") || typeof id !== "string" || !current.has(id)) return [];
+        return [{ id, kind: s.tool === "ask_question" ? "question" : "claim", text: String(s.args.text ?? "") }];
+      }),
+    );
+  };
+
   /** A free reply with the context plugged in: looked up before, and anything worth keeping offered after. */
   async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified }> {
     setWorking([RECALL]);
-    const found = await recall(notebook, say);
-    // What the message does: asked first, so news is acknowledged, and kept for the after-turn hook.
-    const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }).catch(() => undefined);
-    const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name };
+    const past = history();
+    // What the message does, read with the chat before it: "we will do them" is a decision only beside what "them"
+    // was (Craig, 20 Dec 2026: it was recorded as "The group has decided to carry out the actions under discussion").
+    // Asked first, so news is acknowledged, and kept for the after-turn hook.
+    const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }, past).catch(() => undefined);
+    // Looked up by what the message means as well as its words: "we will do them" on its own finds nothing.
+    const query = kind?.text.trim() && kind.tool !== "answer" ? `${kind.text.trim()} ${say}` : say;
+    const found = await recall(notebook, query);
+    const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name, recorded: recordedHere() };
+    // A model behind a server can follow the whole conversation; a small one in the browser copies its last reply if given much.
+    const keep = config.kind === "openai" ? SERVER_HISTORY : HISTORY;
     // A small model now and then says nothing: it is asked once more, and never left silent.
-    let text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
-    if (!text) text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
+    let text = await freeReply(provider!, h, past, say, found, kind ? doesOf(kind.tool) : "other", keep);
+    if (!text) text = await freeReply(provider!, h, past, say, found, kind ? doesOf(kind.tool) : "other", keep);
     wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
     trimWire(wire.current);
-    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query: say }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
+    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
   }
 
   /** A turn with the Ask / Add switch: one short job for the model in the browser. */
   async function asSwitched(say: string, seconds: () => number, as: Mode) {
+    // Kept in the conversation like any other turn, so a model chosen later in this chat still has it.
+    const said = (text: string) => {
+      wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
+      trimWire(wire.current);
+    };
     if (as === "ask") {
       setWorking([RECALL]);
       const a = await askTurn(provider!, say, notebook);
       const steps: Step[] = [{ tool: "recall", args: { query: say }, result: a.found.map((f) => ({ kind: f.kind, text: f.text })) }];
+      said(a.unanswered ? "The context doesn't answer that yet." : a.reply);
       if (a.unanswered)
         add({
           from: "vine",
@@ -471,6 +500,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
     setWorking(["Recording it"]);
     const r = await addTurn(provider!, say, notebook, data.info.you?.name);
     if (r.already) {
+      said(r.tool === "ask_question" ? "That is already an open question." : "The context already has that.");
       add({ from: "vine", text: r.tool === "ask_question" ? "That is already an open question." : "The context already has that.", items: [r.already], seconds: seconds() });
       return;
     }
@@ -481,6 +511,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       step = { tool: r.tool, args: r.args, error: String((e as Error)?.message ?? e) };
     }
     const done = step.error ? "That couldn't be recorded." : r.tool === "ask_question" ? "Added to the open questions." : r.target ? `Recorded. ${LINKED[Object.keys(LINKED).find((h) => r.args[h]?.length) ?? ""] ?? "Linked to"}: "${r.target.text}"` : "Recorded.";
+    said(step.error ? done : `${done} (${r.tool === "ask_question" ? "Open question" : "Claim"}: "${String(r.args.text ?? "")}")`);
     add({ from: "vine", text: done, steps: [step], seconds: seconds() });
   }
 
