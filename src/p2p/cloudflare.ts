@@ -8,7 +8,7 @@
 //
 // Docs: https://developers.cloudflare.com/realtime/turn/generate-credentials/
 
-import type { IceServer } from "node-datachannel";
+import type { IceServer } from "./rtc.js";
 
 export const CLOUDFLARE_RTC = "https://rtc.live.cloudflare.com/v1";
 export const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
@@ -30,7 +30,7 @@ export interface MintedTurn {
   urls: string[];
 }
 
-/** One of Cloudflare's TURN URLs, as node-datachannel takes it. Port 53 and plain STUN are left out. */
+/** One of Cloudflare's TURN URLs, as src/p2p/rtc.ts takes it. Port 53 and plain STUN are left out. */
 export function toIceServer(url: string, username: string, credential: string): IceServer | undefined {
   const m = /^(turns?):([^:?]+):(\d+)(?:\?transport=(udp|tcp))?$/i.exec(url.trim());
   if (!m) return undefined;

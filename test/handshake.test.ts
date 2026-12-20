@@ -7,7 +7,7 @@
 
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import nodeDataChannel, { type DataChannel, type PeerConnection } from "node-datachannel";
+import nodeDataChannel, { type DataChannel, type PeerConnection } from "../src/p2p/rtc.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadIdentity, type Identity } from "../src/core/identity.js";
 import { gathered } from "../src/p2p/invites.js";

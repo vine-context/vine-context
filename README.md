@@ -122,7 +122,7 @@ You need an AI agent that can start a local MCP server. The [Quick start](#quick
 - **The installer, on Windows x64** (Windows PowerShell 5.1 or PowerShell 7), does the same with a zip. It unpacks it to `%LOCALAPPDATA%\vine-context` and adds its `bin` folder to your user PATH, with no administrator rights. [`scripts/install.ps1`](scripts/install.ps1)
 - **`npx vine-context setup`** works on any platform with Node 20 or later.
 
-Run any of them again to update. Nothing is compiled: the native parts (Relate and node-datachannel) ship prebuilt. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. git is needed only to clone the repo.
+Run any of them again to update. Nothing is compiled: the native part (Relate) ships prebuilt, and WebRTC ([werift](https://github.com/shinyoshiaki/werift-webrtc)) is plain TypeScript. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. git is needed only to clone the repo.
 
 ### What setup does
 
@@ -375,7 +375,7 @@ permissions:
 
 - [Relate](https://github.com/relatedb/relate) (Apache-2.0)
 - [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) and [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps)
-- [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC)
+- [werift](https://github.com/shinyoshiaki/werift-webrtc) (WebRTC, including TURN over TCP and TLS)
 - [nostr-tools](https://github.com/nbd-wtf/nostr-tools) (event signing)
 - [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum), [@noble/curves](https://github.com/paulmillr/noble-curves) and [@noble/hashes](https://github.com/paulmillr/noble-hashes) (hybrid post-quantum signatures and key exchange)
 - React with the [@squonkstack/ui](https://ui.squonkstack.io) design system (MIT, from npm)

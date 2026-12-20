@@ -95,9 +95,9 @@ export async function runDoctor(
     if (Number(r.rows[0]?.n) !== 1) throw new Error("hybrid search returned nothing");
     return "embedded store, vector + full-text + COMBINE hybrid search";
   });
-  await check("node-datachannel", async () => {
-    const ndc = (await import("node-datachannel")).default;
-    const pc = new ndc.PeerConnection("doctor", { iceServers: [] });
+  await check("webrtc", async () => {
+    const rtc = (await import("../p2p/rtc.js")).default;
+    const pc = new rtc.PeerConnection("doctor", { iceServers: [] });
     pc.createDataChannel("probe");
     pc.close();
     return "WebRTC data channels available";

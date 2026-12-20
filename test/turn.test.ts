@@ -1,6 +1,9 @@
 // Links through a real TURN server. Skipped unless VINE_TEST_TURN names one
 // (host:port): `npm run test:turn` starts coturn in Docker and sets it, and CI
-// does the same on Linux.
+// does the same on Linux. VINE_TEST_TURN_TRANSPORT (udp, tcp or tls) says how
+// the server is reached; `npm run test:turn` runs them over udp and tcp. For
+// tls, run coturn with a certificate for localhost and point Node at it:
+// NODE_EXTRA_CA_CERTS=cert.pem VINE_TEST_TURN=localhost:5349 VINE_TEST_TURN_TRANSPORT=tls
 //
 // A relay-only member advertises only its TURN server's relay address, so a
 // connection can only start through the server. It doesn't stay there: once
@@ -25,6 +28,8 @@ import { tempDir } from "./helpers.js";
 const where = process.env.VINE_TEST_TURN;
 const username = process.env.VINE_TEST_TURN_USER ?? "vine";
 const password = process.env.VINE_TEST_TURN_PASSWORD ?? "vine-test-only";
+const transport = (process.env.VINE_TEST_TURN_TRANSPORT ?? "udp") as "udp" | "tcp" | "tls";
+const relayType = ({ udp: "TurnUdp", tcp: "TurnTcp", tls: "TurnTls" } as const)[transport];
 
 process.env.VINE_AUTO_SHARE = "on";
 delete process.env.VINE_ICE;
@@ -47,7 +52,7 @@ const waitFor = async (cond: () => boolean | Promise<boolean>, ms = 25_000) => {
 
 /** A data folder whose setting is the test TURN server. */
 function withTurn(dataDir = tempDir()): string {
-  saveTurn(dataDir, { ...parseHostPort(where!), username, password });
+  saveTurn(dataDir, { ...parseHostPort(where!), username, password, transport });
   return dataDir;
 }
 
@@ -75,13 +80,13 @@ const relayOnly =
 const linked = (m: Member) => async () => (await m.local.request<Row>("status")).links.some((l: Row) => l.state === "active");
 let n = 0;
 
-describe.skipIf(!where)("a TURN server", () => {
+describe.skipIf(!where)(`a TURN server over ${transport}`, () => {
   it("answers the check with the right password, and not with a wrong one", async () => {
     const good = await checkStoredTurn(withTurn());
     expect(good).toMatchObject({ ok: true, relay: expect.stringMatching(/:\d+$/) });
 
     const { host, port } = parseHostPort(where!);
-    const bad = await checkTurn({ hostname: host, port: port ?? 3478, username, password: "not-the-password", relayType: "TurnUdp" }, 6000);
+    const bad = await checkTurn({ hostname: host, port: port ?? 3478, username, password: "not-the-password", relayType }, 6000);
     expect(bad.ok).toBe(false);
   });
 
@@ -108,7 +113,7 @@ describe.skipIf(!where)("a TURN server", () => {
     // Status shows the server and the route, and never the password.
     const status = await alice.local.request<Row>("status");
     expect(status.ice).toEqual(resolveIce(aliceDir).summary);
-    expect(status.ice).toMatchObject({ turn: expect.stringContaining("(udp)"), source: "setting" });
+    expect(status.ice).toMatchObject({ turn: expect.stringContaining(`(${transport})`), source: "setting" });
     expect(status.links).toEqual([expect.objectContaining({ name: "bob", state: "active", route: expect.stringMatching(/^(direct|relayed)$/) })]);
     expect(JSON.stringify(status)).not.toContain(password);
     // Bob set nothing, so his status has no server to show.

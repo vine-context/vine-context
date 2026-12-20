@@ -3,7 +3,7 @@
 // what to do (rtc-page.ts does it, with rtc-direct.ts) and keeps what the page
 // reports back, so vine's synchronous reads (the descriptions, the gathering
 // state, whether a channel is open) are answered from what was last heard.
-// The bundler points "node-datachannel" here; src/p2p is not changed.
+// The bundler points src/p2p/rtc.ts here; the rest of src/p2p is not changed.
 
 type Sdp = { sdp: string; type: string };
 type Pair = { local: { type: string }; remote: { type: string } };

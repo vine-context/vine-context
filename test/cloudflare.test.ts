@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 describe("Cloudflare's TURN URLs", () => {
-  it("become node-datachannel servers: UDP 3478 first, then TLS on 443; port 53 and STUN left out", () => {
+  it("become TURN servers for WebRTC: UDP 3478 first, then TLS on 443; port 53 and STUN left out", () => {
     const servers = cf.pickServers(iceAnswer(1).iceServers[1]!.urls, "u", "c");
     expect(servers.map((s) => `${s.relayType}:${s.port}`)).toEqual(["TurnUdp:3478", "TurnTls:443", "TurnTcp:3478"]);
     expect(servers[0]).toEqual({ hostname: "turn.cloudflare.com", port: 3478, username: "u", password: "c", relayType: "TurnUdp" });

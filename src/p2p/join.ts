@@ -5,7 +5,7 @@
 // again.
 
 import { randomBytes } from "node:crypto";
-import nodeDataChannel from "node-datachannel";
+import nodeDataChannel from "./rtc.js";
 import type { Change } from "../core/changes.js";
 import type { Identity } from "../core/identity.js";
 import { updateCommand } from "../core/install-kind.js";
