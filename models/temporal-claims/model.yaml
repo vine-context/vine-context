@@ -18,7 +18,7 @@ nodes:
     properties:
       id: { type: id, required: true }
       text: { type: string, required: true, description: The statement itself }
-      source: { type: string, description: Where it came from (a URL, a file, a meeting, a person) }
+      source: { type: string, description: "Where it came from (a URL, a file, a meeting, a person)" }
       about_from: { type: date, description: First day the statement is about }
       about_to: { type: date, description: Last day the statement is about }
       recorded_at: { type: datetime, required: true, description: When the graph learned it (record time) }

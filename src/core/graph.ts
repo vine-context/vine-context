@@ -537,6 +537,10 @@ export class Graph {
     const t = this.tool(toolName, caller);
     if (t.tool.kind !== "write" || !t.tool.apply) throw new ToolError(`'${toolName}' is not a write.`);
     const input = t.parse(args);
+    // A reply has no embedding of its own, so unlike a claim or a question its
+    // text never passes the "at least one letter or digit" check. Make it here.
+    if (t.tool.apply === "reply" && typeof input.text === "string" && !contentWords(input.text).length)
+      throw new ToolError("'text' needs at least one letter or digit.");
     const params = await this.params(t.tool, input, caller, now, false);
     await this.serial(() => this.runSteps(t.tool, params, false));
     switch (t.tool.apply) {
