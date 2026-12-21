@@ -19,15 +19,16 @@ describe("fit", () => {
     expect(fit({ ...good, software: true }, small.vramMb).state).toBe("no");
     expect(fit({ ...good, f16: false }, small.vramMb)).toMatchObject({ state: "no", why: expect.stringContaining("half-precision") });
     expect(fit({ ...good, workgroupBytes: 16 << 10 }, small.vramMb).state).toBe("no");
-    // 1 GB in the whole computer, and the small model wants 1.6 GB for itself.
-    expect(fit({ ...good, memoryGb: 1 }, small.vramMb).state).toBe("no");
-    // 2 GB, and the larger wants 2.2 GB.
+    // 2 GB or less in the whole device: too little for the page, its search and any chat model.
+    expect(fit({ ...good, memoryGb: 1 }, small.vramMb)).toMatchObject({ state: "no", why: expect.stringContaining("1 GB of memory") });
     expect(fit({ ...good, memoryGb: 2 }, large.vramMb).state).toBe("no");
+    const smol = LOCAL_MODELS.find((m) => m.id.startsWith("SmolLM2"))!;
+    expect(fit({ ...good, memoryGb: 2 }, smol.vramMb).state).toBe("no");
+    expect(fit({ ...good, memoryGb: 4 }, smol.vramMb).state).toBe("ok");
   });
 
   it("doubts a model that would take most of the computer's memory, without ruling it out", () => {
     expect(fit({ ...good, memoryGb: 4 }, small.vramMb).state).toBe("ok");
-    expect(fit({ ...good, memoryGb: 2 }, small.vramMb).state).toBe("unlikely");
     expect(fit({ ...good, memoryGb: 4 }, large.vramMb)).toMatchObject({ state: "unlikely", why: expect.stringContaining("2.2 GB") });
   });
 

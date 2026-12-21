@@ -46,6 +46,15 @@ html {
 .vine-modal > * {
   flex-shrink: 0;
 }
+/* Its buttons stay in view at its foot while the rest scrolls under them (the chat model dialog at 1280x800 was 35px too tall). */
+.vine-modal > [class*="footer"] {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 12px 0 24px;
+  background: inherit;
+  z-index: 1;
+}
 
 /* The first visit's two choices: cards of one height, each with its button on the same line at the foot. */
 .vine-choice {
@@ -86,4 +95,16 @@ html {
 .vine-panel-narrow [role="tab"] {
   padding-inline: var(--squonk-spacing-xs);
   min-width: 0;
+}
+
+/* "Thinking…" while a reply is on its way: a wave of shade runs across the letters, one after another (Chat.tsx, Wave). */
+.vine-wave > span {
+  animation: vine-wave 1.6s ease-in-out infinite;
+}
+@keyframes vine-wave {
+  0%, 60%, 100% { opacity: 0.45; }
+  30% { opacity: 1; color: var(--squonk-roles-color-accent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vine-wave > span { animation: none; }
 }

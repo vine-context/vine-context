@@ -35,10 +35,10 @@ import { LinkButton } from "../../src/linkbutton.js";
 import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
-import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Notebook } from "../models/chat.js";
-import { GpuLost } from "../models/gpu.js";
-import { doesOf, freeReply, recall, type History } from "../models/harness.js";
-import type { ProviderConfig } from "../models/provider.js";
+import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Capture, type Classified, type Item, type Notebook } from "../models/chat.js";
+import { checkGpu, fit, GpuLost, lostAt, type Gpu } from "../models/gpu.js";
+import { doesOf, freeReply, HISTORY, recall, SERVER_HISTORY, type History } from "../models/harness.js";
+import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
 import { loadChat, saveChat } from "./chats.js";
 import type { ContextData } from "./Context.js";
@@ -210,6 +210,45 @@ export interface ChatProps {
   onEditName(): void;
 }
 
+/** Text with a wave of shade running across it, a letter at a time: the page is working on it. */
+function Wave({ text }: { text: string }) {
+  return (
+    <span className="vine-wave" role="status" aria-label={text}>
+      {[...text].map((ch, i) => (
+        <span key={i} aria-hidden style={{ animationDelay: `${i * 0.07}s` }}>
+          {ch === " " ? "\u00a0" : ch}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** How long a reply from a model on this device runs before the chat says that such models can be slow. */
+const SLOW_MS = 8000;
+
+/** The graphics check, once a visit: it doesn't change while the page is open. */
+let gpuCheck: Promise<Gpu> | undefined;
+
+/** Why a model in the browser can't run on this device, or nothing when it can (or may). */
+function useCantRun(config: ProviderConfig): string | undefined {
+  const [why, setWhy] = useState<string>();
+  const model = config.kind === "webllm" ? config.model : undefined;
+  useEffect(() => {
+    setWhy(undefined);
+    if (!model) return;
+    let stale = false;
+    void (gpuCheck ??= checkGpu()).then((gpu) => {
+      const m = LOCAL_MODELS.find((x) => x.id === model);
+      const f = fit(gpu, m?.vramMb ?? 0, lostAt(model));
+      if (!stale && f.state === "no") setWhy(f.why);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [model]);
+  return why;
+}
+
 export function Chat({ vine, profile, context, config, data, chatId, onChatId, onSaved, ask, onAsked, onModel, onEditName }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   /** The chat on screen has been read (or is new): nothing is sent or saved before. */
@@ -235,6 +274,15 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   /** The id the messages on screen are saved under. */
   const current = useRef<string | undefined>(undefined);
   const provider = providerFor(config);
+  const cantRun = useCantRun(config);
+  /** A reply from a model on this device is taking a while: said under "Thinking…", with the faster way. */
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!busy || config.kind !== "webllm") return;
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [busy, config.kind]);
   // Another model starts afresh: what the last one couldn't do says nothing about it.
   useEffect(() => {
     noTools.current = false;
@@ -299,6 +347,24 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   }, [ask, spec, loaded]);
 
   const titles = useMemo(() => new Map<string, string>([...[...((spec?.tools ?? []) as ToolSpec[]), SHOW_GRAPH].map((t): [string, string] => [t.name, t.title]), ["recall", RECALL]]), [spec]);
+
+  // Craig, 19 Dec 2026: where the device can't run the model in the browser (no WebGPU, or a phone too low spec), chat
+  // is turned off with a note, rather than left to fail or crawl.
+  if (provider && cantRun)
+    return (
+      <Column centred>
+        <EmptyState
+          icon={<ChatIcon />}
+          title="Chat can't run on this device"
+          body={`${cantRun} The Claims and Questions panel still does everything chat does. To chat here, use your own model's address and key.`}
+          action={
+            <Button variant="primary" onClick={onModel}>
+              <KeyIcon /> Choose a chat model
+            </Button>
+          }
+        />
+      </Column>
+    );
 
   if (!provider)
     return (
@@ -372,19 +438,49 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   const history = (): History =>
     wire.current.filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim() && !m.tool_calls).map((m) => ({ role: m.role, content: m.content }));
 
+  /**
+   * What this chat has recorded that is still current: the receipts under earlier replies. The model sees only the
+   * words of earlier turns, so it is told these too (Craig, 20 Dec 2026: asked whether it could see the claims just
+   * recorded, it found only the one that search happened to bring back).
+   */
+  const recordedHere = (): Item[] => {
+    const current = new Set([...data.claims, ...data.questions].map((r) => String(r.id)));
+    return messages.flatMap((m) =>
+      (m.steps ?? []).flatMap((s): Item[] => {
+        const id = (s.result as Row | undefined)?.id;
+        if (s.error || (s.tool !== "add_claim" && s.tool !== "ask_question") || typeof id !== "string" || !current.has(id)) return [];
+        return [{ id, kind: s.tool === "ask_question" ? "question" : "claim", text: String(s.args.text ?? "") }];
+      }),
+    );
+  };
+
   /** A free reply with the context plugged in: looked up before, and anything worth keeping offered after. */
-  async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified }> {
+  async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified; captured?: Promise<Capture | undefined> }> {
     setWorking([RECALL]);
-    const found = await recall(notebook, say);
-    // What the message does: asked first, so news is acknowledged, and kept for the after-turn hook.
-    const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }).catch(() => undefined);
-    const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name };
+    const past = history();
+    // The search by the message's own words runs while the model reads it (the search is in the worker, the model
+    // on the graphics or a server): when the model adds nothing to look up by, it is the search used.
+    const byWords = recall(notebook, say);
+    // What the message does, read with the chat before it: "we will do them" is a decision only beside what "them"
+    // was (Craig, 20 Dec 2026: it was recorded as "The group has decided to carry out the actions under discussion").
+    // Asked first, so news is acknowledged, and kept for the after-turn hook.
+    const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }, past).catch(() => undefined);
+    // Looked up by what the message means as well as its words: "we will do them" on its own finds nothing.
+    const query = kind?.text.trim() && kind.tool !== "answer" ? `${kind.text.trim()} ${say}` : say;
+    const found = query === say ? await byWords : await recall(notebook, query);
+    // A model behind a server takes several requests at once (Craig, 20 Dec 2026): what to record is worked out while
+    // the reply is written, not after it. A model in the browser answers one request at a time (WebLLM holds a lock
+    // per model), so there it would only queue behind the reply, and stays after it.
+    const captured = config.kind === "openai" ? capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind).catch(() => undefined) : undefined;
+    const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name, recorded: recordedHere() };
+    // A model behind a server can follow the whole conversation; a small one in the browser copies its last reply if given much.
+    const keep = config.kind === "openai" ? SERVER_HISTORY : HISTORY;
     // A small model now and then says nothing: it is asked once more, and never left silent.
-    let text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
-    if (!text) text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
+    let text = await freeReply(provider!, h, past, say, found, kind ? doesOf(kind.tool) : "other", keep);
+    if (!text) text = await freeReply(provider!, h, past, say, found, kind ? doesOf(kind.tool) : "other", keep);
     wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
     trimWire(wire.current);
-    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query: say }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
+    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind, captured };
   }
 
   async function send(text?: string) {
@@ -417,13 +513,13 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       }
       await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
       setLoading(undefined);
-      const { reply, found, kind } = await asHarness(say);
+      const { reply, found, kind, captured } = await asHarness(say);
       const id = add({ from: "vine", ...reply, seconds: seconds(), capturing: true });
       setWorking([]);
       // The after-turn hook: is there something here the group would want kept? It is recorded straight away, as a
       // model with tools would, and its receipt joins the reply: vine holds the write for ten seconds, so it can be undone there.
       try {
-        const c = await capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind);
+        const c = await (captured ?? capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind));
         if (!c) patch(id, (m) => ({ ...m, capturing: false }));
         else {
           let step: Step;
@@ -540,7 +636,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 {m.suggest && <SuggestionCard s={m.suggest} onRecord={() => record(m)} onDismiss={() => patch(m.id, (x) => ({ ...x, suggest: undefined }))} />}
                 {m.capturing && (
                   <Text tone="muted" style={small}>
-                    Recording anything worth keeping…
+                    <Wave text="Recording anything worth keeping…" />
                   </Text>
                 )}
                 {m.steps && m.steps.length > 0 && (
@@ -565,7 +661,17 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                   {w}
                 </Text>
               ))}
-              <Text tone="muted">Thinking…</Text>
+              <Text tone="muted">
+                <Wave text="Thinking…" />
+              </Text>
+              {slow && (
+                <Text tone="muted" style={small}>
+                  The model is running on this device, which can be slow, more so on a phone. Your own model's key gives much faster replies.{" "}
+                  <LinkButton style={small} onClick={onModel}>
+                    Add a key
+                  </LinkButton>
+                </Text>
+              )}
             </VStack>
           )}
           <div ref={end} />

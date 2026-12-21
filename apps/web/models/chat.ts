@@ -224,9 +224,35 @@ async function ask(model: ChatProvider, steps: Turn["steps"], step: string, a: P
   return raw;
 }
 
+/** The chat so far, oldest first: what a message like "we will do them" points back to. */
+export type Earlier = { role: "user" | "assistant"; content: string }[];
+/** How much of the chat the first step reads before the message: enough to know what "those" or "it" are. */
+export const EARLIER_TURNS = 6;
+/** The earlier messages as the first step reads them, each cut short so a long reply doesn't crowd out the message. */
+export function earlierText(earlier: Earlier): string {
+  const cut = (s: string) => {
+    const one = s.replace(/\s+/g, " ").trim();
+    return one.length > 400 ? `${one.slice(0, 399)}…` : one;
+  };
+  return earlier
+    .slice(-EARLIER_TURNS)
+    .map((m) => `${m.role === "user" ? "Person" : "Assistant"}: ${cut(m.content)}`)
+    .join("\n");
+}
+const EARLIER_RULE = `Earlier messages in the chat may come before the person's message. Read them only to know what the message points back to ("those", "them", "it", "that idea"). Decide about the person's latest message alone, and write its text so that it says what it points back to and stands alone, without "those" or "them".`;
+// Given only with earlier messages, so the first step without them stays as it was measured.
+const EARLIER_EXAMPLES: [string, { kind: Kind; text: string }][] = [
+  [
+    "Earlier in the chat:\nPerson: I think we should paint the hall green, and fix the gate before winter.\nAssistant: Green would brighten the hall, and a gate is easier to fix before the ground freezes.\n\nThe person says: Agreed, we'll do both.",
+    { kind: "keep it as a fact", text: "We will paint the hall green and fix the gate before winter." },
+  ],
+  ["Earlier in the chat:\nPerson: The lease ends on 30 June.\nAssistant: Noted: the lease ends on 30 June.\n\nThe person says: Do we know who signed it?", { kind: "look it up in the notebook", text: "who signed the lease" }],
+];
+
 /** The first step's ask: what kind of message this is, and its text. Exported for the chat test's timing probe. */
-export function kindAsk(say: string, o: TurnOptions = {}, kinds = Object.keys(KINDS) as Kind[]): Ask {
-  const framed = (s: string) => (o.frame || o.staged ? `The person says: ${s}` : s);
+export function kindAsk(say: string, o: TurnOptions = {}, kinds = Object.keys(KINDS) as Kind[], earlier: Earlier = []): Ask {
+  const before = earlier.filter((m) => m.content.trim()).length ? `Earlier in the chat:\n${earlierText(earlier.filter((m) => m.content.trim()))}\n\n` : "";
+  const framed = (s: string) => (before ? `${before}The person says: ${s}` : o.frame || o.staged ? `The person says: ${s}` : s);
   // With `reason`, the reason comes first in the reply, so the kind is chosen after it is written.
   const schema = {
     type: "object",
@@ -234,8 +260,14 @@ export function kindAsk(say: string, o: TurnOptions = {}, kinds = Object.keys(KI
     required: [...(o.reason ? ["reason"] : []), "kind", "text"],
     additionalProperties: false,
   };
-  const examples = KIND_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => [framed(u), o.reason ? { reason: REASONS[a.kind], ...a } : a] as [string, Row]);
-  const system = KIND_PROMPT + (o.reason ? "\n\nFirst give the reason in a few words: what the message does. Then what to do." : "");
+  const plain = (s: string) => (o.frame || o.staged || before ? `The person says: ${s}` : s);
+  const shown = (u: string, a: { kind: Kind; text: string }) => [u, o.reason ? { reason: REASONS[a.kind], ...a } : a] as [string, Row];
+  // The worked examples are single messages, as they were measured; with earlier messages, two that point back go first.
+  const examples = [
+    ...(before ? EARLIER_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => shown(u, a)) : []),
+    ...KIND_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => shown(plain(u), a)),
+  ];
+  const system = KIND_PROMPT + (before ? `\n\n${EARLIER_RULE}` : "") + (o.reason ? "\n\nFirst give the reason in a few words: what the message does. Then what to do." : "");
   return { system, examples, user: framed(say), schema, maxTokens: o.reason ? 160 : 120 };
 }
 
@@ -369,9 +401,9 @@ export interface Classified {
   text: string;
   steps: Turn["steps"];
 }
-export async function classify(model: ChatProvider, say: string, o: TurnOptions = APP_OPTIONS): Promise<Classified> {
+export async function classify(model: ChatProvider, say: string, o: TurnOptions = APP_OPTIONS, earlier: Earlier = []): Promise<Classified> {
   const steps: Turn["steps"] = [];
-  const k = JSON.parse(await ask(model, steps, "kind", kindAsk(say, o))) as { kind: Kind; text: string };
+  const k = JSON.parse(await ask(model, steps, "kind", kindAsk(say, o, undefined, earlier))) as { kind: Kind; text: string };
   const text = String(k.text ?? "");
   let tool: Tool = KINDS[k.kind] ?? "answer";
   // A text that ends in a question mark states nothing (as in turn()).

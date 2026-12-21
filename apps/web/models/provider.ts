@@ -113,10 +113,15 @@ export interface Engine {
 }
 export type CreateEngine = (model: string, onProgress?: (fraction: number, note: string) => void) => Promise<Engine>;
 
+/** Tokens of prompt and reply the engine makes room for. */
+export const CONTEXT_WINDOW = 2048;
+
 const createWebllm: CreateEngine = async (model, onProgress) => {
   if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
   const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
-  return (await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) })) as unknown as Engine;
+  // WebLLM sets aside room for 4,096 tokens of conversation by default. Nothing the page asks comes near half that
+  // (the longest, the measured first step with its examples, is under 1,000), and the room is memory a phone hasn't got.
+  return (await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) }, { context_window_size: CONTEXT_WINDOW })) as unknown as Engine;
 };
 
 export function webllm(model: string, create: CreateEngine = createWebllm): ChatProvider {

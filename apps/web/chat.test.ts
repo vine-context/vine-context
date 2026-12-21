@@ -2,8 +2,8 @@
 //   npx vitest run --config apps/web/vitest.config.ts
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
-import { FIRST_PERSON, NO_ANSWER, sameWords, sharesSubject, turn, type Item } from "./models/chat.js";
-import { freeReply, repeats, unlooped, type History } from "./models/harness.js";
+import { classify, FIRST_PERSON, kindAsk, NO_ANSWER, sameWords, sharesSubject, turn, type Item } from "./models/chat.js";
+import { freeReply, harnessSystem, repeats, unlooped, type History } from "./models/harness.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
 /** A model that answers each step from a script, and keeps what it was asked. */
@@ -258,5 +258,53 @@ describe("freeReply", () => {
     const model = replying("Good to know.");
     expect(await freeReply(model, h, history, "This is my personal chat.", [])).toBe("Good to know.");
     expect(model.sent).toEqual([2]);
+  });
+});
+
+// Craig, 20 Dec 2026: "We will do them", after two proposals, was recorded as "The group has decided to carry out
+// the actions under discussion", and the chat then said it couldn't see the actions recorded.
+describe("the chat before a message", () => {
+  const earlier: History = [
+    { role: "user", content: "I think replies should stream into the chat, and the loading text should have a colour wave." },
+    { role: "assistant", content: "Streaming first, then the colour wave on Thinking…" },
+  ];
+
+  it("is read by the first step, so the text can say what 'them' was", () => {
+    const a = kindAsk("We will do them", { frame: true, reason: true }, undefined, earlier);
+    expect(a.user).toContain("Earlier in the chat:\nPerson: I think replies should stream");
+    expect(a.user).toMatch(/The person says: We will do them$/);
+    expect(a.system).toContain("stands alone");
+    // Two worked examples that point back go first; the measured ones follow unchanged.
+    expect(a.examples![0]![0]).toContain("Agreed, we'll do both.");
+    expect(a.examples!.length).toBe(kindAsk("x", { frame: true, reason: true }).examples!.length + 2);
+  });
+
+  it("leaves the first step as it was measured when there is none", () => {
+    const a = kindAsk("We will do them", { frame: true, reason: true });
+    expect(a.user).toBe("The person says: We will do them");
+    expect(a.system).not.toContain("Earlier messages");
+  });
+
+  it("is passed on by classify", async () => {
+    const model = scripted({ kind: { reason: "A decision.", kind: "keep it as a fact", text: "We will stream replies and animate the loading text." } });
+    const k = await classify(model, "We will do them", undefined, earlier);
+    expect(k).toMatchObject({ tool: "add_claim", text: "We will stream replies and animate the loading text." });
+    expect(model.asked[0]!.user).toContain("Earlier in the chat:");
+  });
+
+  it("goes back to a server's model in full, and to a small one in part", async () => {
+    const long: History = Array.from({ length: 10 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `message ${i}` }) as const);
+    const sent: number[] = [];
+    const model: ChatProvider = { label: "m", prepare: async () => undefined, complete: async (a) => (sent.push(a.history!.length), `reply ${sent.length}`) };
+    await freeReply(model, { context: "home" }, long, "hi", []);
+    await freeReply(model, { context: "home" }, long, "hi", [], "other", 16);
+    expect(sent).toEqual([4, 10]);
+  });
+
+  it("and what it recorded, which the reply would otherwise not know", () => {
+    const sys = harnessSystem({ context: "home", recorded: [{ id: "c_1", kind: "claim", text: "Replies will stream into the chat." }] }, []);
+    expect(sys).toContain("Recorded in the shared context from this chat so far");
+    expect(sys).toContain("1. (claim) Replies will stream into the chat.");
+    expect(harnessSystem({ context: "home" }, [])).not.toContain("Recorded in the shared context");
   });
 });
