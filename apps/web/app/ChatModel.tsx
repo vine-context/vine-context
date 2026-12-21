@@ -83,12 +83,29 @@ function looksLikeServer(address: string): boolean {
   }
 }
 
+/**
+ * Whether to ask the server for its models. A hosted service (OpenAI, OpenRouter…)
+ * refuses without a key, so asking it before one is typed only logs a 401 in the
+ * console. A server on this computer or the local network usually needs no key.
+ */
+export function askForModels(address: string, apiKey: string): boolean {
+  if (apiKey.trim()) return true;
+  try {
+    const host = new URL(address).hostname.toLowerCase();
+    if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(host) || host.endsWith(".local")) return true;
+    if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** The models the server at the address says it has, asked for a moment after the address or key stops changing. */
 function useServerModels(baseUrl: string, apiKey: string, on: boolean): ServerModels {
   const [found, setFound] = useState<ServerModels>({ state: "idle" });
   useEffect(() => {
     const address = baseUrl.trim();
-    if (!on || !looksLikeServer(address)) {
+    if (!on || !looksLikeServer(address) || !askForModels(address, apiKey)) {
       setFound({ state: "idle" });
       return;
     }

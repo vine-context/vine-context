@@ -23,6 +23,13 @@ export interface Gpu {
   name?: string;
 }
 
+/**
+ * The least memory a device must report for a chat model in the browser. Browsers report it in steps (0.25, 0.5,
+ * 1, 2, 4, 8 GB), so this rules out phones that say 2 GB or less. Craig, 19 Dec 2026: chat is turned off, with a
+ * note, where WebGPU is missing or the phone is too low spec, rather than left to struggle.
+ */
+const MIN_MEMORY_GB = 4;
+
 /** What WebLLM's own device check asks for (`detectGPUDevice`, @mlc-ai/web-llm 0.2). */
 const WORKGROUP_BYTES = 32 << 10;
 
@@ -63,6 +70,8 @@ export function fit(gpu: Gpu, vramMb: number, lostAt?: string): Fit {
   if (gpu.software) return { state: "no", why: "This browser is drawing in software, with no graphics card behind it, which is far too slow for a model." };
   if (!gpu.f16) return { state: "no", why: "This computer's graphics lack a feature the model needs (half-precision shaders)." };
   if (gpu.workgroupBytes < WORKGROUP_BYTES) return { state: "no", why: "This computer's graphics are too limited for the model." };
+  // Too little memory in the whole device (a phone that reports 2 GB or less) to hold the page, its search and a chat model at once.
+  if (gpu.memoryGb !== undefined && gpu.memoryGb < MIN_MEMORY_GB) return { state: "no", why: `This device has about ${gpu.memoryGb} GB of memory, too little to run a chat model alongside the page.` };
   const needGb = vramMb / 1024;
   // The whole computer has less memory than the model wants for itself, with a little over for the page.
   if (gpu.memoryGb !== undefined && gpu.memoryGb < needGb * 1.25) return { state: "no", why: `It needs about ${needGb.toFixed(1)} GB of graphics memory and this computer has about ${gpu.memoryGb} GB in all.` };

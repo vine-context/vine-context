@@ -26,13 +26,20 @@ export interface HarnessContext {
   description?: string;
   /** Who is talking, as the context's members know them. */
   name?: string;
+  /**
+   * What the page has recorded from this chat so far and is still current. The model sees only the words of
+   * earlier turns, not the records shown under them, so without this it says it can't see what was just recorded.
+   */
+  recorded?: Item[];
 }
 export type History = { role: "user" | "assistant"; content: string }[];
 
 /** How many items the before-turn hook hands the model: a small model reads three well, and loses its way in six. */
 const ITEMS = 4;
 /** How much of the conversation goes back with each turn: a small model given more copies its own last reply. */
-const HISTORY = 4;
+export const HISTORY = 4;
+/** For a model behind a server: big enough to follow a conversation, which "we will do them" needs. */
+export const SERVER_HISTORY = 16;
 
 /** The before-turn hook: what the context holds that bears on the message. */
 export async function recall(notebook: Notebook, say: string): Promise<Item[]> {
@@ -60,6 +67,11 @@ export function harnessSystem(h: HarnessContext, items: Item[], does: Does = "ot
       "Use these when they bear on the message, and say that the group has recorded it. Don't add to them or guess what else the group knows.",
     );
   else lines.push("Nothing in the shared context bears on this message. If the person asks what the group knows about it, say the context doesn't have that yet.");
+  if (h.recorded?.length)
+    lines.push(
+      `Recorded in the shared context from this chat so far, shown to the person under the earlier replies:\n${h.recorded.map((r, n) => `${n + 1}. (${r.kind === "question" ? "open question" : "claim"}) ${r.text}`).join("\n")}`,
+      "When the person asks what was recorded, or whether you can see it, answer from this list.",
+    );
   if (does === "tells") lines.push("The person is telling you something new. Acknowledge it in a sentence or two, and mention a claim above only if it is about the same thing. Don't answer a question they didn't ask.");
   if (does === "unknown") lines.push("The person says something isn't known or settled yet. Acknowledge that in a sentence or two, and say what the context holds on it, if anything above bears on it.");
   lines.push(
@@ -77,10 +89,10 @@ export function harnessSystem(h: HarnessContext, items: Item[], does: Does = "ot
  * reply after it (SmolLM2 360M, 5 Dec 2026: its made-up text about writing a book came back, word for word,
  * as its reply to "This is my personal chat." and to a question about the weather).
  */
-export async function freeReply(model: ChatProvider, h: HarnessContext, history: History, say: string, items: Item[], does: Does = "other"): Promise<string> {
+export async function freeReply(model: ChatProvider, h: HarnessContext, history: History, say: string, items: Item[], does: Does = "other", keep = HISTORY): Promise<string> {
   const earlier = history.filter((m) => m.role === "assistant").map((m) => m.content);
   const ask = (past: History) => model.complete({ system: harnessSystem(h, items, does), history: past, user: say, maxTokens: 400 }).then(unlooped);
-  const text = await ask(history.slice(-HISTORY));
+  const text = await ask(history.slice(-keep));
   if (!repeats(text, earlier)) return text;
   const again = await ask([]);
   return repeats(again, earlier) ? "" : again;

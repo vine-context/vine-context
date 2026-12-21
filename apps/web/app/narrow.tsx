@@ -18,10 +18,10 @@ export function useNarrow(): boolean {
   return narrow;
 }
 
-/** A field with its button beside it, or under it where there isn't the room. */
-export function FieldRow({ children }: { children: ReactNode }) {
+/** A field with its button beside it, or under it where there isn't the room. `stack`: always under it, as in a small dialog. */
+export function FieldRow({ children, stack }: { children: ReactNode; stack?: boolean }) {
   const narrow = useNarrow();
-  if (!narrow)
+  if (!narrow && !stack)
     return (
       <HStack gap="sm" align="end">
         {children}
