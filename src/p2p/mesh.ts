@@ -34,6 +34,14 @@
 // beats of members the other side isn't linked to (src/p2p/greeters.ts). A
 // vine from before this ignores frames it doesn't know.
 //
+// Members are introduced over the links there already are: {t:"carry"} asks
+// the other side to pass a hello, offer or answer to someone it is linked to,
+// or to someone it hears in a relay room, and {t:"carried"} is one passed on.
+// They are treated as if heard in the room, and no more trusted: the proofs
+// above are what tie a link to a member. A beats frame's `knocks` are members
+// at the relays who need others to try them too: they run an older vine, which
+// sends no beats, or this machine can't connect to them.
+//
 // When someone is removed the group secret changes (src/host/host.ts). The new
 // one travels over proven links as {t:"secret"}, answered by {t:"secret_ok"}.
 // A machine also stays in the rooms of earlier secrets for a while, so a
@@ -55,6 +63,12 @@ import type { SignalFactory, Signaller } from "./signal.js";
 /** Up to 20 members: at most 19 links each. A little room for reconnects. */
 const MAX_LINKS = 30;
 const BATCH = 400;
+/** A machine with this many links asks for no more introductions, which leaves room for members who arrive. */
+const ENOUGH_LINKS = 20;
+/** The longest wait between two tries at someone who doesn't connect. */
+const MAX_ASK_WAIT_MS = 30 * 60_000;
+/** The largest hello, offer or answer passed on. */
+const MAX_CARRY = 64 * 1024;
 
 /** How long a member seen running an older vine is left alone before trying again. */
 const OUTDATED_MS = 10 * 60_000;
@@ -109,6 +123,8 @@ export interface MeshOptions {
   connectMs?: number;
   /** How often a machine's beat goes out (default 30 s). A member counts as online for three of these after the last. */
   beatMs?: number;
+  /** How long someone arriving may take to connect before the others are asked to try them too (default 10 s). */
+  helpMs?: number;
 }
 
 interface Room {
@@ -122,6 +138,8 @@ interface PeerLink {
   id: string;
   /** The room it was set up in: its secret is the one both sides prove. */
   room: Room;
+  /** The linked session its offer and answer are carried by, if not the relays. */
+  via?: string;
   pc: PeerConnection;
   ch?: FramedChannel;
   key?: string;
@@ -149,7 +167,16 @@ interface PeerLink {
   sealer?: Sealer;
   /** The sessions they said they are linked to, by id. */
   linked: Set<string>;
+  /** They send beats: their vine knows the frames introductions use. */
+  beats?: boolean;
 }
+
+/** The three messages a room carries, and that members pass on for each other. */
+const isSignal = (m: any): boolean =>
+  m !== null &&
+  typeof m === "object" &&
+  typeof m.from === "string" &&
+  (m.type === "hello" || ((m.type === "offer" || m.type === "answer") && typeof m.sdp === "string" && m.sdp.length <= MAX_CARRY));
 
 /** Failed attempts in a row before a member counts as unreachable. */
 const UNREACHABLE_AFTER = 2;
@@ -196,6 +223,11 @@ export class Mesh {
   private presence: Presence;
   private readonly up = Date.now();
   private lastBeatAt = 0;
+  /** Sessions heard at the relays, by id. */
+  private arrivals = new Map<string, { key: string; room: Room; at: number }>();
+  /** Members this machine has asked to be introduced to, and when it may ask again. */
+  private asked = new Map<string, { sid: string; tries: number; next: number }>();
+  private knocking = new Set<string>();
 
   constructor(private o: MeshOptions) {
     const beatMs = o.beatMs ?? 30_000;
@@ -205,6 +237,7 @@ export class Mesh {
     this.timers.push(setInterval(() => this.hello(), o.helloMs ?? 30_000));
     this.timers.push(setInterval(() => this.keepalive(pingMs), pingMs));
     this.timers.push(setInterval(() => this.beat(), beatMs));
+    this.timers.push(setInterval(() => this.tick(), Math.min(5000, beatMs / 3)));
     for (const t of this.timers) t.unref();
     this.hello();
   }
@@ -326,9 +359,89 @@ export class Mesh {
   }
 
   /** Says hello in every room, or to one session in the room it was heard in. */
-  private hello(to?: string, room?: Room) {
+  private hello(to?: string, room?: Room, via?: string) {
     if (this.stopped) return;
-    for (const r of room ? [room] : this.rooms) void r.signaller.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
+    for (const r of room ? [room] : this.rooms) void this.say({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) }, r, via);
+  }
+
+  /** Sends a hello, offer or answer: carried by a linked member, or through the room's relays. */
+  private async say(m: Record<string, unknown>, room: Room, via?: string): Promise<void> {
+    const carrier = via === undefined ? undefined : this.active().find((l) => l.them === via);
+    if (carrier) this.send(carrier, { t: "carry", room: room.id, m });
+    else await room.signaller.send(m);
+  }
+
+  /** Passes on a linked member's hello, offer or answer: to another linked member, or to someone heard in a room. */
+  private carry(l: PeerLink, f: any) {
+    const m = f.m;
+    // Only in their own name, and only what a room carries.
+    if (!isSignal(m) || typeof m.to !== "string" || m.from !== l.them || (m.key !== undefined && m.key !== l.key)) return;
+    const target = this.active().find((o) => o.them === m.to);
+    // Someone whose vine is older sends no beats and doesn't know this frame: they are told through the room.
+    if (target?.beats) return this.send(target, { t: "carried", room: f.room, m });
+    const arrival = this.arrivals.get(m.to);
+    if (arrival && arrival.room.id === f.room && this.rooms.includes(arrival.room)) void arrival.room.signaller.send(m);
+  }
+
+  /** A room's message for another session: passed on if this machine is linked to it and it isn't listening there itself. */
+  private passOn(m: any, room: Room) {
+    const target = this.active().find((l) => l.them === m.to);
+    const beat = target?.key ? this.presence.get(target.key) : undefined;
+    if (target && beat && !beat.open.includes(room.id) && isSignal(m)) this.send(target, { t: "carried", room: room.id, m });
+  }
+
+  private tick() {
+    if (this.stopped) return;
+    this.meet();
+    const knocks = this.knocks();
+    const fresh = knocks.some((k) => !this.knocking.has(k.sid));
+    this.knocking = new Set(knocks.map((k) => k.sid));
+    if (fresh) this.beat();
+  }
+
+  /** Asks to be introduced to the members online that this machine has no link to. */
+  private meet() {
+    for (const b of this.presence.online()) {
+      const room = this.rooms.find((r) => b.rooms.includes(r.id));
+      const carrier = this.active().find((l) => l.linked.has(b.sid));
+      if (room && carrier) this.ask(b.key, b.sid, room, carrier);
+    }
+  }
+
+  private ask(key: string, sid: string, room: Room, carrier: PeerLink) {
+    if (key === this.myKey || !this.o.isMember(key) || this.linksTo(key).length || this.links.size >= ENOUGH_LINKS || this.isOutdated(key)) return;
+    const now = Date.now();
+    const last = this.asked.get(key);
+    const tries = last?.sid === sid ? last.tries : 0;
+    if (tries && now < last!.next) return;
+    this.asked.set(key, { sid, tries: tries + 1, next: now + Math.min((this.o.beatMs ?? 30_000) * 2 ** tries, MAX_ASK_WAIT_MS) });
+    this.hello(sid, room, carrier.them);
+  }
+
+  /** Members heard at the relays lately that the others should try too. */
+  private knocks(): { sid: string; key: string; room: string }[] {
+    const now = Date.now();
+    const helpMs = this.o.helpMs ?? 10_000;
+    const out: { sid: string; key: string; room: string }[] = [];
+    for (const [sid, a] of this.arrivals) {
+      if (now - a.at > Math.max(3 * (this.o.helloMs ?? 30_000), 2 * helpMs) || !this.rooms.includes(a.room)) {
+        this.arrivals.delete(sid);
+        continue;
+      }
+      // Someone whose beats get here is linked to one of us, and is introduced to the rest that way.
+      if (!this.o.isMember(a.key) || this.presence.get(a.key)) continue;
+      const l = this.links.get(sid);
+      if ((l && now - Date.parse(l.since) > helpMs) || (!l && this.failures.has(a.key))) out.push({ sid, key: a.key, room: a.room.id });
+    }
+    return out;
+  }
+
+  private onKnocks(l: PeerLink, knocks: unknown) {
+    if (!Array.isArray(knocks)) return;
+    for (const k of knocks.slice(0, 100)) {
+      const room = this.rooms.find((r) => r.id === k?.room);
+      if (room && typeof k.sid === "string" && k.sid !== this.me && typeof k.key === "string") this.ask(k.key, k.sid, room, l);
+    }
   }
 
   private active(): PeerLink[] {
@@ -360,11 +473,12 @@ export class Mesh {
     if (!active.length) return;
     this.presence.prune((k) => this.o.isMember(k));
     const mine = this.ownBeat(bye);
-    for (const l of active) this.sendBeats(l, [mine]);
+    const knocks = bye ? [] : this.knocks();
+    for (const l of active) this.sendBeats(l, [mine], knocks);
   }
 
-  private sendBeats(l: PeerLink, beats: Beat[]) {
-    this.send(l, { t: "beats", beats, linked: this.active().map((o) => o.them) });
+  private sendBeats(l: PeerLink, beats: Beat[], knocks: unknown[] = []) {
+    this.send(l, { t: "beats", beats, linked: this.active().map((o) => o.them), ...(knocks.length ? { knocks } : {}) });
   }
 
   /** Beats worth passing to a neighbour: not theirs, nor of anyone they are linked to and hear from themselves. */
@@ -373,7 +487,9 @@ export class Mesh {
   }
 
   private onBeats(l: PeerLink, m: any) {
+    l.beats = true;
     if (Array.isArray(m.linked)) l.linked = new Set(m.linked.filter((s: unknown) => typeof s === "string").slice(0, 2 * MAX_LINKS));
+    this.onKnocks(l, m.knocks);
     if (!Array.isArray(m.beats)) return;
     const before = this.present().length;
     const news = (m.beats as unknown[]).slice(0, 1000).filter((b): b is Beat => {
@@ -433,9 +549,11 @@ export class Mesh {
     return this.linksTo(key).length < LINKS_PER_KEY;
   }
 
-  private async onSignal(m: any, room: Room): Promise<void> {
+  /** A hello, offer or answer: from the room's relays, or carried by a linked session (`via`). */
+  private async onSignal(m: any, room: Room, via?: string): Promise<void> {
     if (this.stopped || !m || typeof m.from !== "string" || m.from === this.me) return;
-    if (m.to && m.to !== this.me) return;
+    if (via === undefined && typeof m.key === "string" && this.o.isMember(m.key)) this.arrivals.set(m.from, { key: m.key, room, at: Date.now() });
+    if (m.to && m.to !== this.me) return via === undefined ? this.passOn(m, room) : undefined;
     if (m.type === "hello") {
       if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key) || this.isOutdated(m.key)) return;
       // The same session, still linked or linking: nothing to do.
@@ -443,16 +561,16 @@ export class Mesh {
       if (same && (same.state === "active" || Date.now() - same.lastHeard < 20_000)) return;
       if (same) this.close(same, "stale");
       if (!this.makeWayFor(m.key, m.from)) return;
-      if (this.myKey < m.key) return this.offer(m.from, m.key, room);
+      if (this.myKey < m.key) return this.offer(m.from, m.key, room, via);
       // They make the offer: make sure they've heard of us.
       const last = this.lastHelloReply.get(m.from) ?? 0;
       if (Date.now() - last > 5000) {
         this.lastHelloReply.set(m.from, Date.now());
-        this.hello(m.from, room);
+        this.hello(m.from, room, via);
       }
       return;
     }
-    if (m.type === "offer" && typeof m.sdp === "string" && typeof m.key === "string") return this.answer(m, room);
+    if (m.type === "offer" && typeof m.sdp === "string" && typeof m.key === "string") return this.answer(m, room, via);
     if (m.type === "answer" && typeof m.sdp === "string") {
       const l = this.links.get(m.from);
       if (!l || !l.initiator || l.answer) return;
@@ -465,7 +583,7 @@ export class Mesh {
     }
   }
 
-  private newLink(them: string, room: Room, initiator: boolean, key?: string): PeerLink | undefined {
+  private newLink(them: string, room: Room, via: string | undefined, initiator: boolean, key?: string): PeerLink | undefined {
     if (this.links.size >= MAX_LINKS) {
       this.log(`ignoring ${them}: ${MAX_LINKS} links already`);
       return undefined;
@@ -474,6 +592,7 @@ export class Mesh {
     const l: PeerLink = {
       id: them,
       room,
+      via,
       pc,
       them,
       key,
@@ -494,22 +613,22 @@ export class Mesh {
     return l;
   }
 
-  private async offer(them: string, key: string, room: Room) {
+  private async offer(them: string, key: string, room: Room, via?: string) {
     // Minted TURN credentials (Cloudflare) are fetched or renewed first, if due.
     await prepareIce(this.o.ice);
     if (this.stopped || this.links.has(them) || !this.rooms.includes(room) || !this.makeWayFor(key, them)) return;
-    const l = this.newLink(them, room, true, key);
+    const l = this.newLink(them, room, via, true, key);
     if (!l) return;
     const dc = l.pc.createDataChannel("vine-mesh");
     this.attach(l, new FramedChannel(dc));
     try {
       const offer = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
       const msg = { type: "offer", from: this.me, to: them, key: this.myKey, sdp: offer.sdp, sdpType: offer.type };
-      await room.signaller.send(msg);
+      await this.say(msg, room, via);
       // Relays can drop messages: resend until answered.
       const retry = setInterval(() => {
         if (l.answer || this.links.get(them) !== l || this.stopped) return clearInterval(retry);
-        void room.signaller.send(msg);
+        void this.say(msg, room, via);
       }, 3000);
       retry.unref();
     } catch (e) {
@@ -518,23 +637,23 @@ export class Mesh {
     }
   }
 
-  private async answer(m: any, room: Room) {
+  private async answer(m: any, room: Room, via?: string) {
     if (!this.o.isMember(m.key) || this.isOutdated(m.key)) return;
     const existing = this.links.get(m.from);
     if (existing) {
-      if (existing.answer && !existing.initiator) await existing.room.signaller.send({ type: "answer", from: this.me, to: m.from, ...existing.answer });
+      if (existing.answer && !existing.initiator) await this.say({ type: "answer", from: this.me, to: m.from, ...existing.answer }, existing.room, via);
       return;
     }
     await prepareIce(this.o.ice);
     if (this.stopped || this.links.has(m.from) || !this.rooms.includes(room) || !this.makeWayFor(m.key, m.from)) return;
-    const l = this.newLink(m.from, room, false, m.key);
+    const l = this.newLink(m.from, room, via, false, m.key);
     if (!l) return;
     l.pc.onDataChannel((dc) => this.attach(l, new FramedChannel(dc)));
     try {
       l.pc.setRemoteDescription(m.sdp, m.sdpType);
       const local = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
       l.answer = { sdp: local.sdp, sdpType: local.type };
-      await room.signaller.send({ type: "answer", from: this.me, to: m.from, ...l.answer });
+      await this.say({ type: "answer", from: this.me, to: m.from, ...l.answer }, room, via);
     } catch (e) {
       this.log(`answer to ${m.from} failed: ${(e as Error).message}`);
       this.forget(l);
@@ -626,6 +745,7 @@ export class Mesh {
         if (this.links.get(l.id) !== l) return;
         l.state = "active";
         this.failures.delete(l.key);
+        this.asked.delete(l.key);
         this.outdated.delete(l.key);
         // An earlier link to them (they restarted) gives way to this one, now that it is proven.
         for (const other of this.linksTo(l.key)) if (other !== l) this.close(other, "they reconnected");
@@ -666,6 +786,16 @@ export class Mesh {
       case "beats": {
         if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
         return this.onBeats(l, m);
+      }
+      case "carry": {
+        if (l.state !== "active" || l.leaving) return;
+        return this.carry(l, m);
+      }
+      case "carried": {
+        if (l.state !== "active" || l.leaving) return;
+        const room = this.rooms.find((r) => r.id === m.room);
+        if (!room || m.m?.to !== this.me) return;
+        return this.onSignal(m.m, room, l.them);
       }
       case "ping":
         return this.send(l, { t: "pong" });
@@ -728,7 +858,7 @@ export class Mesh {
     const f = this.failures.get(l.key) ?? { attempts: 0, since: new Date().toISOString() };
     f.attempts++;
     this.failures.set(l.key, f);
-    this.log(`couldn't connect to ${fingerprint(l.key)} (attempt ${f.attempts}): found through the relays, but no direct or relayed route worked`);
+    this.log(`couldn't connect to ${fingerprint(l.key)} (attempt ${f.attempts}): found them, but no direct or relayed route worked`);
     if (f.attempts === UNREACHABLE_AFTER) this.o.onUnreachable?.(l.key);
   }
 
