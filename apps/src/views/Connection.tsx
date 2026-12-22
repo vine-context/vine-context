@@ -6,6 +6,7 @@
 
 import { Alert } from "@squonkstack/ui/alert";
 import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
 import { Code } from "@squonkstack/ui/code";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Text } from "@squonkstack/ui/text";
@@ -19,9 +20,23 @@ export interface ConnectionState {
   links?: { name: string; fingerprint: string; state: string; since: string; route?: "direct" | "relayed" }[];
   unreachable?: { name: string }[];
   ice?: { stun: string[]; turn: string | null; source: "default" | "setting" | "env"; problem?: string };
+  /** Empty while this machine isn't at the relays (then `greeting` says who is). */
   relays?: Record<string, string>;
+  greeting?: Greeting;
   log?: { changes: number; held: number; refused: number };
   you?: { name: string; fingerprint: string; name_from?: "VINE_USER" | "chosen" | "git" | "os" | "login" | "generated" };
+}
+
+/** Who stays at the relays for members who arrive (src/p2p/greeters.ts), by name. */
+export interface Greeting {
+  /** This machine is at the relays now. */
+  listening: boolean;
+  greeter: boolean;
+  greeters: string[];
+  volunteers: string[];
+  /** This machine is put forward. */
+  volunteer: boolean;
+  can_volunteer: boolean;
 }
 
 const POLL_MS = 2500;
@@ -40,6 +55,8 @@ export const isConnection = (v: unknown): v is ConnectionState => !!v && typeof 
 
 /** A relay as a person reads it: its host. */
 export const relayHost = (url: string) => url.replace(/^wss?:\/\//, "").replace(/\/$/, "");
+
+const sentenceList = (names: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(names);
 
 const Row = ({ name, children }: { name: string; children: ReactNode }) => (
   <VStack gap="xxs">
@@ -70,6 +87,16 @@ export function Connection({ b, context, initial }: { b: Bridge; context?: strin
 
   if (!state) return error ? <Alert tone="error">{error}</Alert> : <Text tone="muted">Loading…</Text>;
 
+  const volunteer = async (on: boolean) => {
+    try {
+      await b.call("sharing", { action: on ? "volunteer" : "stand_down", ...(context ? { context } : {}) });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const g = state.greeting;
   const relays = Object.entries(state.relays ?? {});
   const up = relays.filter(([, s]) => s === "open").length;
   const links = state.links ?? [];
@@ -82,6 +109,8 @@ export function Connection({ b, context, initial }: { b: Bridge; context?: strin
       <Row name="Signalling relays">
         {!state.sharing ? (
           <Text tone="muted">Not in use while this context is offline.</Text>
+        ) : g && !g.listening ? (
+          <Text tone="muted">Not connected, and no need to be: this machine is linked to other members, and the greeters below are at the relays for anyone who arrives.</Text>
         ) : relays.length === 0 ? (
           <Text tone="muted">None set.</Text>
         ) : (
@@ -101,6 +130,30 @@ export function Connection({ b, context, initial }: { b: Bridge; context?: strin
           </>
         )}
       </Row>
+      {g && state.sharing && (
+        <Row name="Greeters">
+          <Text tone="muted">
+            {g.greeters.length ? `${sentenceList(g.greeters.map((n) => (g.volunteers.includes(n) ? `${n} (volunteer)` : n)))}. ` : ""}
+            Greeters stay at the relays for members who arrive, so everyone else can leave and the relays see less of who is here.
+          </Text>
+          {g.can_volunteer && (
+            <>
+              <Text tone="muted">
+                {g.volunteer
+                  ? "You put this machine forward: it is picked first once it has been online for 10 minutes. The relays see its IP address for as long as it greets."
+                  : "Is this machine always on? Put it forward and it is picked first, once it has been online for 10 minutes. The relays then see its IP address for as long as it greets."}
+              </Text>
+              {b.canCall && (
+                <HStack>
+                  <Button onClick={() => void volunteer(!g.volunteer)}>
+                    {g.volunteer ? "Stop volunteering" : "Volunteer this machine"}
+                  </Button>
+                </HStack>
+              )}
+            </>
+          )}
+        </Row>
+      )}
       <Row name="Links to members">
         {links.length === 0 ? (
           <Text tone="muted">{state.sharing ? "No one else is connected right now." : "None while offline."}</Text>

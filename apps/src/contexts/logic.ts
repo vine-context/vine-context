@@ -55,7 +55,8 @@ export type Activity = {
   online: string[];
   members: number;
   people: Person[];
-  relays_up: number;
+  /** null: this machine has left the relays to the greeters. */
+  relays_up: number | null;
   changes: number;
   recent: Change[];
   /** The context this activity is about (the one the view shows). */
@@ -270,6 +271,8 @@ export function asks(tool: string, args: Record<string, unknown>): string {
       if (args.action === "set_role") return `Change ${name}'s role to ${s("role")}${there}.`;
       return `Remove ${name} from${of}.`;
     case "sharing":
+      if (args.action === "volunteer") return `Put this machine forward as a greeter for${of}: it stays on the relays so the others needn't.`;
+      if (args.action === "stand_down") return `Stop putting this machine forward as a greeter for${of}.`;
       return args.action === "off" ? `Go offline with${of}.` : `Go back online with${of}.`;
     case "withdraw":
       return args.undo_only ? `Take back the change ${s("id")}${there}, before it's sent to the other members.` : `Withdraw ${s("id")}${there}.`;

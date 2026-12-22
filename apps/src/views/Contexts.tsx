@@ -1407,7 +1407,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         <Badge
           variant="dot"
           tone={a.sharing ? "success" : "warning"}
-          title={a.sharing ? `Syncing with the other members · ${a.relays_up} signalling relay${a.relays_up === 1 ? "" : "s"} reachable` : "Not syncing: what you write stays on this machine until you go online"}
+          title={a.sharing ? `Syncing with the other members · ${a.relays_up === null ? "others are at the signalling relays" : `${a.relays_up} signalling relay${a.relays_up === 1 ? "" : "s"} reachable`}` : "Not syncing: what you write stays on this machine until you go online"}
         >
           {a.sharing ? "Syncing" : "Offline"}
         </Badge>
