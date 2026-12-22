@@ -304,7 +304,8 @@ After that it can only be *withdrawn*, which keeps it in everyone's history.
 
 - Sharing is on by default and survives restarts. *"Stop sharing"* takes a context offline until you share again. Your copy keeps working.
 - Each context's host runs while an agent uses it. To keep contexts syncing without an agent open, and after a reboot, run `vine autostart on` (macOS only for now).
-- `vine status --context <name>` shows the members, the live links to them, and whether the signalling relays are reachable.
+- `vine status --context <name>` shows the members, the live links to them, who is greeting at the signalling relays, and whether they are reachable.
+- Two members stay connected to the relays to let others in, and everyone else leaves them once linked. If you have a machine that is always on, `vine greeter on --context <name>` puts it first in line, so other people's machines needn't stay. The relays then see that machine's IP address for as long as it greets. `vine greeter` shows who is greeting now, and `vine greeter off` takes yours back.
 
 ## Removing someone
 
@@ -346,6 +347,7 @@ The panel never writes a claim or question itself: your agent does, from what yo
 | `vine ui` | Show the console and explorer in a browser |
 | `vine doctor` | Check Node, Relate, WebRTC, the model, the data directory, the network (does it need TURN?) and the TURN server |
 | `vine status --context <name>` | Members, live links and relay reachability for one context |
+| `vine greeter [on \| off] --context <name>` | Put this machine forward to stay at the relays for members who arrive, take that back, or show who does |
 | `vine whoami` | Your name and key |
 | `vine turn set \| show \| test \| clear` | Set (`--provider cloudflare`, or a server of your own), show, check or remove a TURN server ([strict networks](#do-i-need-a-turn-server)) |
 | `vine embedder add \| use \| show \| test \| remove` | Choose how search turns text into vectors: the model on this machine, or an embedding service ([Settings](#settings)) |
@@ -381,6 +383,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_HOOKS` | `quiet`: no reminder beside each prompt (the session briefing and others' news stay) · `off`: the hooks say nothing | On |
 | `VINE_HOLD_MS` | How long a write waits on this machine, so Undo can remove it, before it is sent | `10000` (10 seconds) |
 | `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Four public relays |
+| `VINE_GREETERS` | `off`: this machine stays connected to the relays, whoever else is greeting there | On: it leaves them when two others are there |
 | `VINE_ICE` | STUN and TURN servers, comma-separated; replaces the defaults and the `vine turn` setting | Google's and Cloudflare's STUN |
 | `VINE_TURN_PASSWORD` | The TURN server's password, when it was saved with `--store env` | None |
 | `VINE_CLOUDFLARE_TURN_SECRET` | The Cloudflare TURN key's secret, when it was saved with `--store env` | None |

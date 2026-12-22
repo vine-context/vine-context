@@ -17,7 +17,7 @@ each other, and anyone coming back catches up from whoever answers.
 | **Claims and Questions is the only model.** There are no other model packs. | The changes are four fixed kinds, not arbitrary Cypher from a pack. |
 | **Ids are UUIDs** (v7: time-ordered, 128-bit). | Two machines never make the same id, so the only unique key in the model can't clash. |
 | **Machine clocks are assumed correct and in sync.** | Changes are ordered by their timestamp, ties broken by author key. No vector clocks for ordering. |
-| **A member holds at most 30 links.** | Up to 31 members, every member connects to every other member. In a larger group, members forward changes to those they are not linked to. Contexts of 10 to 51 members were tested ([what was measured](MEASURED.md#how-many-members-can-share-one-context)). |
+| **A member holds at most 30 links.** | Up to 21 members, every member connects to every other member: with 20 links a machine stops asking for more, which leaves room for whoever arrives. In a larger group, members forward changes to those they are not linked to. Contexts of 10 to 51 members were tested ([what was measured](MEASURED.md#how-many-members-can-share-one-context)). |
 | **A new member downloads everything.** A snapshot plus what came after is a later optimisation, not built. | Simple, and slower for a large graph (section 5). |
 | **Connections are kept alive** (section 8). | A silent relay drop, or sharing switched off, would otherwise stop the mesh without anyone noticing. |
 | **A join code is answered only by the machine that made it.** | That machine must be online when the code is used; the newcomer is told to try again later otherwise. |
@@ -275,9 +275,10 @@ Considered and not chosen:
 ## 7. Finding each other
 
 - Every member holds a **group secret**. From it they derive the Nostr room
-  (like an invite room) where online members announce themselves and
-  set up WebRTC with each other: at most 30 links per machine, which is a
-  full mesh up to 31 members.
+  (like an invite room) where members arriving announce themselves and
+  set up WebRTC with whoever is there: at most 30 links per machine. From
+  then on the members they are linked to introduce them to the rest
+  (section 7.1).
 - Of two members, the one with the smaller key makes the offer. Each link
   starts with both sides proving the group secret (an HMAC over the other's
   nonce) and their keys (an Ed25519 signature, and an ML-DSA-87 signature
@@ -293,7 +294,7 @@ Considered and not chosen:
   offer in a member's name never closes a proven link to that member: a new
   link replaces the old one only once it is proven. A machine on an older
   handshake can't link, and is reported as needing an update.
-- **The `v` in the handshake is the sync protocol number**, 2
+- **The `v` in the handshake is the sync protocol number**, 3
   (`SYNC_PROTOCOL` in `src/core/versions.ts`). It says which machines can sync
   with each other, and changes only when a change to syncing breaks older
   machines. It is not the package version, which moves with every release:
@@ -306,10 +307,11 @@ Considered and not chosen:
   secret only if its hash is the one the log's latest `rekey` holds. A secret
   the group changed to has a room name of its own, made from the secret, so
   someone with an earlier secret can't tell which topic the group now uses.
-- **Members who were away** still hold the earlier secret. Every machine stays
-  in the earlier secret's room, answering current members only, until it
-  knows every member holds the new one (they linked in the new room, sent the
-  secret, or acknowledged it) or 30 days pass. A member coming back is found
+- **Members who were away** still hold the earlier secret. Two greeters
+  (section 7.1) stay in the earlier secret's room, answering current members
+  only, until they know every member holds the new one (they linked in the new
+  room, sent the secret, acknowledged it, or say so in a beat) or 30 days
+  pass. A member coming back is found
   there, syncs the log, is given the secret and moves. Until then a removed
   member can still read what is said in that room: who came back, and the
   network addresses offered to connect. They can't link, read changes, or
@@ -329,6 +331,62 @@ Considered and not chosen:
   that can encrypt (Ed25519 keys can't), and the links have to be trustworthy
   either way.
 
+### 7.1 Greeters
+
+A relay can't read anything, but it sees which IP addresses listen on one
+topic, and for how long. So once members are linked, only two of them, the
+**greeters**, stay at the relays to answer whoever arrives, and the rest
+disconnect. The ranking is in `src/p2p/greeters.ts`, and what a machine does
+with it in `src/p2p/mesh.ts` (`tend`).
+
+- **Beats.** Every 30 seconds each machine sends a small beat over its links,
+  signed with its Ed25519 key: its session, when it came online, the rooms it
+  holds the secret of and those it is listening in, its relays, how many links
+  it has, and whether it can greet, has volunteered, or is a browser tab.
+  Machines pass on the beats of members a neighbour isn't linked to. Someone is
+  online until 90 seconds after their last beat, or until a last beat says they
+  are going.
+- **The ranking.** There is no vote: every machine sorts the same beats the
+  same way, and the top two that can reach the relays greet. Volunteers come
+  first, then everyone else, then browser tabs; within those, the order is a
+  hash of the graph's id, the (UTC) date and the member's key, so the job moves
+  around daily. It is also the order in which others step up when a greeter
+  goes. Machines that disagree for a moment make for an extra greeter.
+- **Volunteering** (`vine greeter on`, or `sharing` with the action
+  `volunteer`) suits a machine that is always on. It is kept in the context's
+  `greeter.json` on that machine. A volunteer counts as one after 10 minutes
+  online, so one that comes and goes doesn't keep swapping the job.
+- **Leaving.** A machine leaves a room when, for 60 seconds, it hasn't been a
+  greeter, has had two links, and has seen both greeters listening on a relay
+  it uses too. It goes back at once with no links left or after a sleep, and
+  within a minute if it can't see two greeters there.
+- **A greeter that can't greet** is passed over for 10 minutes: one with no
+  relay connected, or one that hears nothing from the other greeter there for
+  two minutes, since a relay can take connections and pass nothing on.
+- **Introductions.** A linked member passes on a hello, offer or answer
+  (`carry`, `carried`) between two members it is linked to, or between a room
+  and a member who isn't listening there. These are treated like the room's
+  own messages, and trusted no more: the proof tied to the connection is what
+  makes a link.
+- **Someone the greeters can't connect to**, or have no room for, is named in
+  their next beats, and the others try too. The same goes for a member whose
+  vine is from before greeters: it sends no beats, stays at the relays, and
+  is linked to everyone by ordinary room messages. The sync protocol number
+  didn't change, since a link ignores frames it doesn't know.
+- **Earlier rooms** have two greeters of their own, picked from those who hold
+  that secret: someone who joined after a change never had the earlier one.
+- **Room for arrivals.** A greeter with more than 26 links lets go of members
+  who have at least 8.
+- **A split** can't be ranked away, since neither half sees the other. Each
+  half has its own two greeters, who meet in the room, and the halves join up
+  again.
+
+What it doesn't hide: a machine with no links knocks at the relays, so they
+see its address for a minute or so. With one or two members online, both stay.
+A machine with a live join code stays in that code's room. STUN servers see
+each machine's address, and members linked directly see each other's.
+`VINE_GREETERS=off` keeps a machine at the relays.
+
 ## 8. Keeping connections alive
 
 What keeps the mesh connected, and makes a failure visible:
@@ -338,7 +396,8 @@ What keeps the mesh connected, and makes a failure visible:
 - Sharing is on by default and survives a restart; only
   `sharing` with the action `off` turns it off (`on` turns it back on).
 - Member links are pinged every 15 seconds; one that says nothing
-  for three pings is dropped and set up again through the room. A link that
+  for three pings is dropped and set up again, through another member or the
+  room. A link that
   never finishes connecting is dropped after 45 seconds, and a member whose
   links fail twice in a row is reported as unreachable, with advice about a
   TURN server (`src/p2p/mesh.ts`).
@@ -363,6 +422,9 @@ What keeps the mesh connected, and makes a failure visible:
 | Forged backdated changes from a removed member, sent to two machines in different orders, are refused by both, and again after a rebuild | `test/replica.test.ts` |
 | A relay that stops answering, and one that keeps dropping | `test/nostr.test.ts` |
 | A member who is found but can't be connected to | `test/unreachable.test.ts` |
+| Who counts as online, the ranking, volunteers | `test/greeters.test.ts`, `test/presence.test.ts` |
+| Introductions, an older vine, a greeter that can't connect or is full | `test/introduce.test.ts` |
+| Leaving the relays and coming back: greeters stopping, a sleep, a split, relays that pass nothing on, earlier rooms, a group larger than one machine links to | `test/relays.test.ts` |
 | The real public relays, with the built CLI: three members, the creator offline | `scripts/relay-check.mjs` (run by hand, not in CI) |
 
 The run of many replicas with random writes and random disconnects is
@@ -378,12 +440,16 @@ results are in [MEASURED.md](MEASURED.md).
   an old copy of its data folder (a backup) looks the same as before, so it
   gets no new lane (section 5) and can give a change a number other members
   already hold a different change for. They keep the one they have.
-- **Older vines can't link.** Only the current handshake (sync protocol 2) is
+- **Older vines can't link.** Only the current handshake (sync protocol 3) is
   accepted: accepting an older one would leave it open to being passed
   along. Members on an older vine have to update.
 - **A join isn't retried.** While the inviting machine is offline, the
   newcomer's agent is told to ask the person to try again later.
 - **Autostart is macOS only** (section 8).
+
+- **Two members can keep others out** by volunteering, saying they are
+  listening, and ignoring whoever arrives. `status` names the greeters, and
+  removing one ends it.
 
 ## 11. Contexts, descriptions and the sync digest
 
