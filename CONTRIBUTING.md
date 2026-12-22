@@ -43,6 +43,7 @@ Open an issue with what happened, your `vine --version`, operating system and ag
 ## Pull requests
 
 - Keep each pull request to one change, with tests for what it fixes or adds.
+- Write commit messages and pull request titles as [Conventional Commits](https://www.conventionalcommits.org/): `fix: ...`, `feat: ...`, `docs: ...`, `chore: ...`, `test: ...`, `refactor: ...`.
 - For a change you can see (the panel, the explorer, the browser app), add before and after screenshots, at desktop and phone widths where it matters.
 - Write user-facing text in plain words: what happened and what to do next.
 - CI runs `npm run check` on Linux, macOS and Windows, builds the bundles, and builds the browser app.
