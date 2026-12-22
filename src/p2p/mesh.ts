@@ -36,7 +36,7 @@
 // member who was away when it changed can still be found and given the new one.
 
 import { createHmac, randomBytes } from "node:crypto";
-import nodeDataChannel, { type PeerConnection } from "node-datachannel";
+import nodeDataChannel, { type PeerConnection } from "./rtc.js";
 import type { Change, Have } from "../core/changes.js";
 import { fingerprint, isPqKey, verifyPqSignature, verifySignature, type Identity } from "../core/identity.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";

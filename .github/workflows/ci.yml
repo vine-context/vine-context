@@ -37,9 +37,14 @@ jobs:
           node scripts/turn-server.mjs start
           echo "VINE_TEST_TURN=127.0.0.1:3478" >> "$GITHUB_ENV"
       - run: npm test
+      # The TURN tests again, reaching the server over TCP (werift; node-datachannel couldn't).
+      - if: runner.os == 'Linux'
+        run: npx vitest run test/turn.test.ts
+        env:
+          VINE_TEST_TURN_TRANSPORT: tcp
       - run: npm run build
       - run: node dist/cli.js --version
-      # Loads the native Relate and node-datachannel builds for this OS.
+      # Loads the native Relate build for this OS, and WebRTC (werift, bundled).
       - run: node dist/cli.js doctor
       # The installed command, as the plugin starts it (a .cmd shim on Windows).
       - run: npm link

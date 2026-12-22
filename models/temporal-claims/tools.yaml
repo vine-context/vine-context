@@ -48,9 +48,9 @@ tools:
       replaces and the questions it answers; to correct an earlier claim, use
       replaces rather than withdrawing it.
     input:
-      text: { type: string, required: true, max_length: 2000, description: The statement, in one or two sentences }
-      source: { type: string, max_length: 500, description: Where it came from (URL, file, meeting, person) }
-      about_from: { type: date, description: First day the statement is about (YYYY-MM-DD), if it is about a period }
+      text: { type: string, required: true, max_length: 2000, description: "The statement, in one or two sentences" }
+      source: { type: string, max_length: 500, description: "Where it came from (URL, file, meeting, person)" }
+      about_from: { type: date, description: "First day the statement is about (YYYY-MM-DD), if it is about a period" }
       about_to: { type: date, description: Last day the statement is about (YYYY-MM-DD) }
       supports: { type: array, items: id, description: Ids of claims this is evidence for }
       contradicts: { type: array, items: id, description: Ids of claims this cannot be true alongside }
@@ -138,7 +138,7 @@ tools:
     input:
       from: { type: id, required: true, description: The claim the link starts from }
       relation: { type: enum, values: [SUPPORTS, CONTRADICTS, REPLACES, ANSWERS], required: true, description: How the first relates to the second }
-      to: { type: id, required: true, description: The claim, or for ANSWERS the question, the link points to }
+      to: { type: id, required: true, description: "The claim, or for ANSWERS the question, the link points to" }
     steps:
       - cypher: |
           OPTIONAL MATCH (a:Claim {id: $from}) WHERE a.withdrawn_at IS NULL
@@ -161,7 +161,7 @@ tools:
       (only its author or an admin can). It stays in the history. To correct a
       claim, prefer add_claim with replaces.
     input:
-      id: { type: id, required: true, description: The claim, question or reply to withdraw }
+      id: { type: id, required: true, description: "The claim, question or reply to withdraw" }
       reason: { type: string, max_length: 500, description: Why it is withdrawn }
     steps:
       - cypher: |
@@ -184,7 +184,7 @@ tools:
     input:
       query: { type: string, required: true, max_length: 1000, description: What to look for }
       include_ended: { type: boolean, default: false, description: Also find replaced or withdrawn claims and withdrawn questions (each row says whether it is current) }
-      kind: { type: enum, values: [any, claim, question], default: any, description: Only claims, only questions, or both }
+      kind: { type: enum, values: [any, claim, question], default: any, description: "Only claims, only questions, or both" }
       at: { type: datetime, description: Search the graph as it stood at this time (ISO 8601). Default now. }
       limit: { type: integer, min: 1, max: 50, default: 10, description: How many results }
     derive:

@@ -80,6 +80,17 @@ describe("the tool list", () => {
       expect(props(tool)[arg], `${tool}.${arg}`).toMatchObject({ type: "string", format: "date-time" });
     expect(JSON.stringify(tools.map((t) => t.inputSchema))).not.toMatch(/\\\\d/); // no date regex anywhere in the listing
   });
+
+  it("keeps a description whole when it has commas (YAML ends an unquoted flow scalar at a comma)", async () => {
+    const me = await agent("alice");
+    const tools = await me.tools();
+    const props = (n: string) => tools.find((t) => t.name === n)!.inputSchema.properties as Record<string, any>;
+    expect(props("add_claim").text.description).toBe("The statement, in one or two sentences");
+    expect(props("add_claim").source.description).toBe("Where it came from (URL, file, meeting, person)");
+    expect(props("add_claim").about_from.description).toBe("First day the statement is about (YYYY-MM-DD), if it is about a period");
+    expect(props("link").to.description).toBe("The claim, or for ANSWERS the question, the link points to");
+    expect(props("search").kind.description).toBe("Only claims, only questions, or both");
+  });
 });
 
 describe("dates are checked where the call is handled", () => {

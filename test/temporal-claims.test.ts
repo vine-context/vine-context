@@ -106,6 +106,18 @@ describe("temporal-claims", () => {
     await expect(act(g, "reply", { question: "q_nope", text: "hi" }, bob)).rejects.toThrow(/No current question/);
   });
 
+  it("refuses a reply with no letter or digit, as it does for claims and questions", async () => {
+    const g = await openGraph();
+    const q = (await act(g, "ask_question", { text: "Which day is the team lunch?" }, alice)) as Row;
+    for (const text of ["", "   ", "\n\t", "... ?!"]) {
+      await expect(act(g, "reply", { question: q.id, text }, bob), JSON.stringify(text)).rejects.toThrow(/'text' needs at least one letter or digit/);
+    }
+    await expect(act(g, "add_claim", { text: "..." }, bob)).rejects.toThrow(/needs at least one letter or digit/);
+    expect(((await act(g, "thread", { question: q.id }, reader)) as Row).replies).toHaveLength(0);
+    await act(g, "reply", { question: q.id, text: "Friday?" }, bob);
+    expect(((await act(g, "thread", { question: q.id }, reader)) as Row).replies).toHaveLength(1);
+  });
+
   it("lists conflicts between current claims only", async () => {
     const g = await openGraph();
     const a = (await act(g, "add_claim", { text: "The firmware causes the drop" }, alice)) as Row;

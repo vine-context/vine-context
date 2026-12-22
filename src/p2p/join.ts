@@ -5,7 +5,7 @@
 // again.
 
 import { randomBytes } from "node:crypto";
-import nodeDataChannel from "node-datachannel";
+import nodeDataChannel from "./rtc.js";
 import type { Change } from "../core/changes.js";
 import type { Identity } from "../core/identity.js";
 import { updateCommand } from "../core/install-kind.js";
@@ -83,7 +83,7 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
         fail(
           new Error(
             answered
-              ? "Reached the person who invited you, but the connection didn't finish. Your network or theirs may block direct connections: one of you can set a TURN server (run `vine turn set`, or ask your agent to set one) and try again."
+              ? "Reached the person who invited you, but the connection didn't finish. Your network or theirs may block direct connections: one of you can set a TURN server (run `vine turn set`, or ask your agent to set one) and try again. On a network behind a firewall, reach it over TLS on port 443 (`vine turn set --provider cloudflare` does this), which gets through most firewalls."
               : "No answer. The person who invited you isn't online right now (their machine answers the code), or the code has expired or was cancelled. Try again later, or ask them for a new code. If you are both online, your network may be blocking direct connections: run `vine doctor`.",
           ),
         ),
@@ -91,7 +91,7 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
     );
     deadline.unref();
     pc.onStateChange((s) => {
-      if (s === "failed") fail(new Error("Could not connect to the person who invited you. Your network or theirs blocks direct connections: one of you can set a TURN server (run `vine turn set`, or ask your agent to set one) and try again."));
+      if (s === "failed") fail(new Error("Could not connect to the person who invited you. Your network or theirs blocks direct connections: one of you can set a TURN server (run `vine turn set`, or ask your agent to set one) and try again. On a network behind a firewall, reach it over TLS on port 443 (`vine turn set --provider cloudflare` does this), which gets through most firewalls."));
     });
 
     const ch = new FramedChannel(pc.createDataChannel("vine-join"));

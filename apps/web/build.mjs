@@ -25,7 +25,6 @@ const PARTS = {
   "node:dgram": at("node.ts"),
   "node:http": at("node.ts"),
   "node:events": require.resolve("events/"),
-  "node-datachannel": at("datachannel.ts"),
   ws: at("ws.ts"),
 };
 
@@ -53,10 +52,12 @@ await build({
     {
       name: "browser-parts",
       setup(b) {
-        b.onResolve({ filter: /^(node:.*|node-datachannel|ws)$/ }, (a) => {
+        b.onResolve({ filter: /^(node:.*|ws)$/ }, (a) => {
           if (PARTS[a.path]) return { path: PARTS[a.path] };
           return { errors: [{ text: `${a.path} has no stand-in in apps/web/platform (imported by ${a.importer})` }] };
         });
+        // WebRTC: src/p2p/rtc.ts runs werift in Node; here the page's RTCPeerConnection does it, for the worker.
+        b.onResolve({ filter: /^\.\/rtc\.js$/ }, (a) => (/[\\/]src[\\/]p2p$/.test(a.resolveDir) ? { path: at("datachannel.ts") } : undefined));
         // The store: src/core/relate.ts loads the native module; here it is the WASM one.
         b.onResolve({ filter: /^\.\/relate\.js$/ }, (a) => (/[\\/]src[\\/]core$/.test(a.resolveDir) ? { path: at("relate.ts") } : undefined));
         // The search embedder: src/core/embed.ts loads a native addon; here the model runs under transformers.js.

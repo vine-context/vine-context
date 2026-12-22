@@ -16,7 +16,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import nodeDataChannel, { type IceServer } from "node-datachannel";
+import nodeDataChannel, { type IceServer } from "./rtc.js";
 import { keychainDelete, keychainGet, keychainSet, type SecretStore } from "../core/secret.js";
 import { mintCredentials, type MintedTurn } from "./cloudflare.js";
 

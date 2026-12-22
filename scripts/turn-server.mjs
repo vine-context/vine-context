@@ -99,8 +99,13 @@ switch (process.argv[2]) {
     await start();
     let code = 1;
     try {
-      const r = spawnSync("npx", ["vitest", "run", "test/turn.test.ts"], { stdio: "inherit", env: { ...process.env, ...env }, shell: process.platform === "win32" });
-      code = r.status ?? 1;
+      // Once reaching the server over UDP, once over TCP (the same port). TLS needs a
+      // certificate the test trusts: see test/turn.test.ts for running it by hand.
+      code = 0;
+      for (const transport of ["udp", "tcp"]) {
+        const r = spawnSync("npx", ["vitest", "run", "test/turn.test.ts"], { stdio: "inherit", env: { ...process.env, ...env, VINE_TEST_TURN_TRANSPORT: transport }, shell: process.platform === "win32" });
+        code ||= r.status ?? 1;
+      }
     } finally {
       stop();
     }

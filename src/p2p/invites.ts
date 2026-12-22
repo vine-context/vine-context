@@ -16,7 +16,7 @@
 // The newcomer answers {t:"thanks"} once it has it, and the connection closes.
 
 import { randomBytes } from "node:crypto";
-import nodeDataChannel, { type PeerConnection } from "node-datachannel";
+import nodeDataChannel, { type PeerConnection } from "./rtc.js";
 import { NAME_RE, verifyPqSignature, verifySignature } from "../core/identity.js";
 import { cleanAbout } from "../core/members.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";

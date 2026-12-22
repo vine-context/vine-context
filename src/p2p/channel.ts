@@ -2,7 +2,7 @@
 // tool result) are split into chunks, because SCTP message size limits vary
 // between WebRTC stacks.
 
-import type { DataChannel } from "node-datachannel";
+import type { DataChannel } from "./rtc.js";
 import type { Message } from "./protocol.js";
 
 const CHUNK = 16_000;

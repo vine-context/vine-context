@@ -57,3 +57,23 @@ describe("vine cli", () => {
     expect(r.stderr).not.toMatch(/\n\s+at /);
   });
 });
+
+describe("vine cli: unknown commands", () => {
+  const vine = (...args: string[]) =>
+    spawnSync(process.execPath, ["--import", "tsx", "src/cli/index.ts", ...args], { encoding: "utf8", input: "" });
+
+  it("names an unknown command, and still exits 2", () => {
+    for (const cmd of ["join", "frobnicate"]) {
+      const r = vine(cmd);
+      expect(r.status, cmd).toBe(2);
+      expect(r.stderr, cmd).toContain(`Unknown command '${cmd}'`);
+      expect(r.stdout, cmd).toContain("Usage: vine <command>");
+    }
+  });
+
+  it("says nothing extra for vine help", () => {
+    const r = vine("help");
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
+  });
+});

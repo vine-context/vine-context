@@ -588,7 +588,10 @@ switch (command) {
     process.exitCode = await autostart(rest);
     break;
   default:
+    if (command && command !== "help" && !helpFlag(command)) {
+      console.error(`Unknown command '${command}'. Run \`vine --help\` to see the commands.`);
+      process.exitCode = 2;
+    }
     console.log(USAGE);
-    if (command && command !== "help" && !helpFlag(command)) process.exitCode = 2;
 }
 }

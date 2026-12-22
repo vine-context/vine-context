@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_STUN, checkStoredTurn, clearTurn, parseHostPort, readTurn, resolveIce, rtcConfig, saveTurn, storedIce } from "../src/p2p/ice.js";
 import { tempDir } from "./helpers.js";
-import type { PeerConnection } from "node-datachannel";
+import type { PeerConnection } from "../src/p2p/rtc.js";
 import { routeOf } from "../src/p2p/mesh.js";
 
 const PASSWORD = "p:a@ss word";

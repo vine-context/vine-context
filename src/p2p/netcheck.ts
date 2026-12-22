@@ -192,7 +192,7 @@ export function describeNet(nat: NatVerdict, relaysUp: number, relays: number): 
     symmetric:
       "The two STUN servers saw different public ports (a strict, \"symmetric\" NAT, common on corporate networks, VPNs and phone hotspots): direct connections will likely fail, so this network will likely need TURN.",
     "udp-blocked":
-      "No STUN server answered over UDP, so UDP looks blocked here (common on corporate networks and guest Wi-Fi): direct connections won't work, so this network will need TURN.",
+      "No STUN server answered over UDP, so UDP looks blocked here (common on corporate networks and guest Wi-Fi): direct connections won't work, so this network will need TURN. Reach it over TLS on port 443 (Cloudflare's TURN offers it, or `vine turn set HOST:443 --tls` for your own), which gets through most firewalls.",
     unknown: "No STUN servers to ask, so the network wasn't checked.",
   }[nat];
   const rel =
