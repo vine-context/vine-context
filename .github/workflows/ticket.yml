@@ -1,0 +1,40 @@
+name: ticket
+
+# Asks that a pull request made from a branch of this repository names the
+# roadmap ticket it belongs to, on a line of its own in the description:
+#
+#   Ticket: VC-12
+#
+# More than one is fine (Ticket: VC-12, VC-31). The roadmap is the
+# maintainer's own list. Pull requests from forks and from bots are left alone,
+# so contributors never need a ticket number.
+#
+# It reads only the description: nothing is checked out or installed. Editing
+# the description runs it again. In the merge queue the job is skipped, which
+# counts as passing.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  merge_group:
+
+permissions: {}
+
+jobs:
+  ticket:
+    name: Names a roadmap ticket
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s\n' "$BODY" | tr -d '\r' | grep -qE '^Ticket: VC-[0-9]+(, VC-[0-9]+)*[[:space:]]*$'; then
+            echo "Ticket found."
+          else
+            echo "::error::Add a line such as 'Ticket: VC-12' to the pull request's description, naming its roadmap ticket."
+            exit 1
+          fi
