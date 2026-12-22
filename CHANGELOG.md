@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+### An empty reply is refused
+
+`add_claim`, `ask_question` and `search` refuse text with no letter or digit, but `reply` accepted it, so a thread could get a reply that is only spaces or punctuation. `reply` now refuses it with the same message, `'text' needs at least one letter or digit.`
+
+### Tool descriptions reach agents whole
+
+Six descriptions of tool arguments in `models/temporal-claims/tools.yaml` (and one in `model.yaml`) had commas and were written unquoted inside `{ }`, so YAML ended each one at its first comma. Agents saw `add_claim`'s `source` as "Where it came from (URL" and `search`'s `kind` as "Only claims". They are quoted now, and a test checks them.
+
+### An unknown command says so
+
+`vine join`, `vine invite` or any other command vine doesn't have printed the help and exited 2, with nothing saying the command was unknown. It now says so first, for example: Unknown command 'join'. Run `vine --help` to see the commands. Someone who expects a `vine join` command, which doesn't exist, is told plainly.
+
+### TURN over TCP and TLS works: WebRTC is now werift
+
+Vine's links now use [werift](https://github.com/shinyoshiaki/werift-webrtc), WebRTC written in TypeScript, in place of node-datachannel. node-datachannel's prebuilt library (libjuice) couldn't reach a TURN server over TCP or TLS: `vine turn set --tcp` and `--tls` were saved but did nothing, and so did Cloudflare's TURN over TLS on port 443. Those are what a network that blocks UDP needs, and they work now. A TURN server set for UDP also falls back to TCP when UDP gets no answer.
+
+Members on earlier versions still link with this one: the connection is standard WebRTC either way. There's no native WebRTC binary any more, so installs are smaller (werift is bundled into `dist/cli.js`), and `vine doctor`'s check is now called `webrtc`.
+
+A `--tcp` or `--tls` setting made with an earlier version starts working after the upgrade, with nothing to set again. When UDP looks blocked, `vine doctor` and `vine setup` now suggest TURN over TLS on port 443, and so does the error when a join can't connect.
+
 ## 0.4.2 (2026-12-18)
 
 ### A tidier interface, in the views and the browser app
