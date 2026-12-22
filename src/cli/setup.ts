@@ -99,6 +99,19 @@ export function older(a: string, b: string): boolean {
   return false;
 }
 
+const olderNote = (path: string, have: string) =>
+  `An older vine comes first on your PATH (${path}, ${have || "unknown version"}): until it's removed, these settings start that one.`;
+
+/**
+ * The vine for other agents' settings when an older one comes first on the
+ * PATH: this version's own, by its full path, if it answers with this
+ * version; otherwise the one on the PATH, with a note that it's the old one.
+ */
+function newerVine(d: SetupDeps, fresh: string, path: string, have: string): [string, string | undefined] {
+  if (fresh && d.query(fresh, ["--version"]).stdout.trim() === d.version) return [fresh, undefined];
+  return [path, olderNote(path, have)];
+}
+
 /** Where the guide lists the lines to paste for each agent. */
 const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main/docs/GUIDE.md#other-mcp-agents";
 
@@ -110,12 +123,13 @@ const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main
  * bare `vine` would fail to start, so it goes through npx instead; `-y`
  * because npx's "Ok to proceed?" would hang an MCP server nobody can answer.
  */
-function otherAgentLines(vine: string | undefined): string[] {
+function otherAgentLines(vine: string | undefined, note?: string): string[] {
   const [command, args] = vine ? [vine, ["mcp"]] : ["npx", ["-y", "vine-context", "mcp"]];
   const entry = ["{", '  "mcpServers": {', `    "vine-context": { "command": ${JSON.stringify(command)}, "args": ${JSON.stringify(args).replace(/,/g, ", ")} }`, "  }", "}"];
   return [
     "  Vine works with any agent that can start a local MCP server.",
     ...(vine ? [] : ["", "  vine isn't on your PATH, so these start it through npx. Once `vine` is on your PATH, `vine mcp` starts sooner."]),
+    ...(note ? ["", `  ${note}`] : []),
     "",
     "  Add this to the agent's MCP settings:",
     "",
@@ -217,6 +231,9 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
 
   // 1. The global vine command.
   heading(1, "The vine command");
+  // Which vine the lines for other agents name: the one on the PATH, unless an older vine comes first there.
+  let agentVine = d.which("vine");
+  let agentNote: string | undefined;
   {
     const path = d.which("vine");
     const have = path ? d.query(path, ["--version"]).stdout.trim() : "";
@@ -226,6 +243,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
       // The installer's vine: npm can't repair it, and may not be on this machine at all.
       const win = d.platform === "win32";
       const link = win ? `${d.bundle}\\bin` : `${d.bundle}/bin/vine`;
+      if (path) [agentVine, agentNote] = newerVine(d, win ? `${d.bundle}\\bin\\vine.cmd` : link, path, have);
       record({
         step: "vine",
         status: "warn",
@@ -251,10 +269,16 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
             const folder = d.platform === "win32" ? "that folder" : "the bin folder inside it";
             record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but vine still isn't on your PATH: npm's global folder isn't on it. \`npm prefix -g\` shows the folder: add ${folder} to your PATH, then open a new terminal`, commands });
           } else if (nowHave && older(nowHave, d.version)) {
+            const prefix = d.query("npm", ["prefix", "-g"]).stdout.trim();
+            const fresh = prefix ? (d.platform === "win32" ? `${prefix}\\vine.cmd` : `${prefix}/bin/vine`) : "";
+            [agentVine, agentNote] = newerVine(d, fresh, now, nowHave);
             record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but an older vine comes first on your PATH (${now}, ${nowHave}). Remove it, or put npm's global folder (\`npm prefix -g\`) ahead of it`, commands });
           } else record({ step: "vine", status: "done", detail: `installed vine-context ${d.version}`, commands });
         }
-      } else record({ step: "vine", status: "skipped", detail: `not installed: run \`npm install -g vine-context\` before using the plugin` });
+      } else {
+        if (path) agentNote = olderNote(path, have);
+        record({ step: "vine", status: "skipped", detail: `not installed: run \`npm install -g vine-context\` before using the plugin` });
+      }
     }
   }
 
@@ -450,7 +474,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   d.say("  To see an example first, with no agent: vine demo");
 
   d.say(`\n${paint("1", "Using another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)")}`);
-  for (const line of otherAgentLines(d.which("vine"))) d.say(line);
+  for (const line of otherAgentLines(agentVine, agentNote)) d.say(line);
   return { steps, exitCode: failed ? 1 : 0 };
 }
 

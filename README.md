@@ -30,10 +30,10 @@ On Windows x64, in PowerShell:
 irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
 ```
 
-Or anywhere with Node 20 or later:
+Or anywhere with Node 20 or later (`@latest`, because npx otherwise runs an older vine-context already installed on the machine):
 
 ```bash
-npx vine-context setup
+npx vine-context@latest setup
 ```
 
 All of them run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.

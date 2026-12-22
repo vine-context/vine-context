@@ -336,7 +336,7 @@ The panel never writes a claim or question itself: your agent does, from what yo
 
 | Command | What it does |
 |---|---|
-| `vine setup` | Set the machine up, or repair it ([install](#install)); `npx vine-context setup` before `vine` is installed |
+| `vine setup` | Set the machine up, or repair it ([install](#install)); `npx vine-context@latest setup` before `vine` is installed |
 | `vine demo` | Four members in one process replay the example, syncing peer to peer; `--join` lets your agent join as a fifth |
 | `vine example [DIR]` | Copy the example Relate store to a folder, to open with Relate's own CLI |
 | `vine mcp` | Run the MCP server (your agent starts this) |

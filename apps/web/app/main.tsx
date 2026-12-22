@@ -24,7 +24,7 @@ import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Brand } from "../../src/brand.js";
 import { LinkButton } from "../../src/linkbutton.js";
@@ -102,15 +102,29 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"create" | "join">();
-  const [error, setError] = useState<string>();
+  // An error shows under the field it is about, and focus goes back there, so it isn't out of view at the top of the page.
+  const [error, setError] = useState<{ which: "create" | "join"; message: string }>();
+  const fields = { create: useRef<HTMLInputElement>(null), join: useRef<HTMLInputElement>(null) };
   const run = (which: "create" | "join", f: () => Promise<void>) => (e: FormEvent) => {
     e.preventDefault();
     setBusy(which);
     setError(undefined);
     void f()
-      .catch((err) => setError(String(err?.message ?? err)))
+      .catch((err) => {
+        setError({ which, message: String(err?.message ?? err) });
+        requestAnimationFrame(() => fields[which].current?.focus());
+      })
       .finally(() => setBusy(undefined));
   };
+  const relayButton = (which: "create" | "join") =>
+    error?.which === which &&
+    aboutRelay(error.message) && (
+      <HStack>
+        <Button variant="secondary" onClick={onRelay}>
+          <NetworkIcon /> Set up a relay
+        </Button>
+      </HStack>
+    );
   const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const example = (
     <Card variant="outlined">
@@ -134,26 +148,13 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
         <Heading level={1}>Start or join a context</Heading>
         <Text tone="secondary">A context is what a group knows about a piece of work: its claims and its open questions. Every member keeps a full copy.</Text>
       </VStack>
-      {error && (
-        <Alert tone="error">
-          <VStack gap="xs">
-            <Text>{error}</Text>
-            {aboutRelay(error) && (
-              <HStack>
-                <Button variant="secondary" onClick={onRelay}>
-                  <NetworkIcon /> Set up a relay
-                </Button>
-              </HStack>
-            )}
-          </VStack>
-        </Alert>
-      )}
       {!exampleLast && example}
       <Card variant="outlined">
         <form onSubmit={run("create", () => onCreate(slug))}>
           <VStack gap="sm">
             <Heading level={4} as="h2">Start a new context</Heading>
-            <TextField label="Name" helperText={slug && slug !== name ? `It will be called ${slug}.` : "Lower-case letters, digits and dashes."} value={name} onChange={(e) => setName(e.target.value)} fullWidth autoComplete="off" />
+            <TextField label="Name" helperText={slug && slug !== name ? `It will be called ${slug}.` : "Lower-case letters, digits and dashes."} value={name} onChange={(e) => setName(e.target.value)} error={error?.which === "create" ? error.message : undefined} ref={fields.create} fullWidth autoComplete="off" />
+            {relayButton("create")}
             <HStack justify="end">
               <Button type="submit" variant="primary" pending={busy === "create"} disabled={!slug || !!busy}>
                 Create
@@ -166,7 +167,8 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
         <form onSubmit={run("join", () => onJoin(code.trim()))}>
           <VStack gap="sm">
             <Heading level={4} as="h2">Join with a code</Heading>
-            <TextField label="Join code" helperText="It starts vine1_. Their Vine Context must be open to answer it." value={code} onChange={(e) => setCode(e.target.value)} fullWidth autoComplete="off" />
+            <TextField label="Join code" helperText="It starts vine1_. Their Vine Context must be open to answer it." value={code} onChange={(e) => setCode(e.target.value)} error={error?.which === "join" ? error.message : undefined} ref={fields.join} fullWidth autoComplete="off" />
+            {relayButton("join")}
             <HStack justify="end">
               <Button type="submit" variant="primary" pending={busy === "join"} disabled={!code.trim() || !!busy}>
                 Join
