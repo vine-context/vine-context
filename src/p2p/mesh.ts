@@ -1,9 +1,10 @@
-// The mesh: every online member of a graph connected to every other, keeping
+// The mesh: the online members of a graph connected to each other, keeping
 // each other's change logs in step.
 //
 // Members meet in the group's signalling room (named and sealed with the
 // group secret, which only members hold) and set up WebRTC links with each
-// other. Of two members, the one with the smaller key makes the offer.
+// other. Once linked, only two of them, the greeters, stay in the room for
+// whoever comes next (`tend`); the rest leave the relays. Of two members, the one with the smaller key makes the offer.
 //
 // A link's first frames, both ways:
 //   {t:"hi", v:3, key, pq, nonce, kex}
@@ -53,18 +54,31 @@ import type { Change, Have } from "../core/changes.js";
 import { fingerprint, isPqKey, verifyPqSignature, verifySignature, type Identity } from "../core/identity.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
-import { Presence, roomId, signBeat, type Beat } from "./greeters.js";
+import { GREETERS, Presence, rank, relayId, roomId, signBeat, type Beat } from "./greeters.js";
 import { prepareIce, rtcConfig, wantsRelay, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, checkProof, proof, type Link } from "./link.js";
 import { Kex, bind, encapsulate, isOffer, sessionKeys, type KexOffer, type Sealer } from "./pq.js";
 import type { SignalFactory, Signaller } from "./signal.js";
 
-/** Up to 20 members: at most 19 links each. A little room for reconnects. */
-const MAX_LINKS = 30;
+export interface LinkLimits {
+  /** The most links one machine holds. */
+  max: number;
+  /** With this many it asks for no more introductions, which leaves room for members who arrive. */
+  enough: number;
+  /** Links a greeter keeps free for whoever arrives, by letting go of members who have plenty. */
+  spare: number;
+  /** How many links are plenty. */
+  plenty: number;
+}
+const LINKS: LinkLimits = { max: 30, enough: 20, spare: 4, plenty: 8 };
+/** How long two machines leave each other alone after one let the other go to make room. */
+const SPARED_MS = 30 * 60_000;
+/** How long a machine that couldn't use the relays isn't counted on to greet. */
+const CANT_GREET_MS = 10 * 60_000;
+/** How long the relays may take to connect before a machine says it can't greet. */
+const RELAYS_DOWN_MS = 20_000;
 const BATCH = 400;
-/** A machine with this many links asks for no more introductions, which leaves room for members who arrive. */
-const ENOUGH_LINKS = 20;
 /** The longest wait between two tries at someone who doesn't connect. */
 const MAX_ASK_WAIT_MS = 30 * 60_000;
 /** The largest hello, offer or answer passed on. */
@@ -125,13 +139,44 @@ export interface MeshOptions {
   beatMs?: number;
   /** How long someone arriving may take to connect before the others are asked to try them too (default 10 s). */
   helpMs?: number;
+  /** false: this machine stays on the relays whoever else is there. */
+  greeters?: boolean;
+  /** Has this machine's owner put it forward as a greeter? */
+  volunteer?(): boolean;
+  /** This machine is a browser tab: the last to be picked. */
+  tab?: boolean;
+  /** How long everything must have been in order before a machine leaves the relays (default 60 s). */
+  calmMs?: number;
+  /** How long a volunteer must have been online to be picked before others (default 10 min). */
+  settleMs?: number;
+  /** How many links (tests: fewer). */
+  limits?: LinkLimits;
+}
+
+/** Who is at the relays for this group, as far as this machine knows. */
+export interface Greeting {
+  /** This machine is listening at the relays now. */
+  listening: boolean;
+  /** It is one of the greeters. */
+  greeter: boolean;
+  /** The greeters' keys, this machine's included. */
+  greeters: string[];
+  /** The keys of the members online who volunteered. */
+  volunteers: string[];
 }
 
 interface Room {
   /** Its name in beats. */
   id: string;
   link: Link;
-  signaller: Signaller;
+  /** Its connection to the relays, while this machine listens there. */
+  signaller?: Signaller;
+  /** When this machine began listening there. */
+  since: number;
+  /** While listening: since when it hasn't been needed there. */
+  calm?: number;
+  /** While not: when it goes back, if the greeters haven't been seen there by then. */
+  back?: number;
 }
 
 interface PeerLink {
@@ -220,6 +265,7 @@ export class Mesh {
   private stopped = false;
   private lastHelloReply = new Map<string, number>();
   private failures = new Map<string, { attempts: number; since: string }>();
+  private readonly limits: LinkLimits;
   private presence: Presence;
   private readonly up = Date.now();
   private lastBeatAt = 0;
@@ -228,9 +274,19 @@ export class Mesh {
   /** Members this machine has asked to be introduced to, and when it may ask again. */
   private asked = new Map<string, { sid: string; tries: number; next: number }>();
   private knocking = new Set<string>();
+  /** Members let go to make room, or who let this machine go, and until when to leave them be. */
+  private spared = new Map<string, number>();
+  /** The relays this machine uses, by their names in beats. */
+  private relays: string[] = [];
+  /** Until when this machine isn't to be counted on to greet. */
+  private cantUntil = 0;
+  /** When each other greeter was first seen listening, by session. */
+  private greetingSince = new Map<string, number>();
+  private lastTick = Date.now();
 
   constructor(private o: MeshOptions) {
     const beatMs = o.beatMs ?? 30_000;
+    this.limits = o.limits ?? LINKS;
     this.presence = new Presence(o.graphId, 3 * beatMs);
     this.setGroup(o.group, o.previous ?? [], false);
     const pingMs = o.pingMs ?? 15_000;
@@ -258,7 +314,25 @@ export class Mesh {
 
   /** The signalling relays' states, for status. */
   relayStatus(): Record<string, string> {
-    return this.rooms[0]?.signaller.status?.() ?? {};
+    return this.rooms[0]?.signaller?.status?.() ?? {};
+  }
+
+  greeting(): Greeting {
+    const room = this.rooms[0];
+    const all = [...this.presence.online(), this.self()];
+    const greeters = room ? this.greetersOf(room, all).map((b) => b.key) : [];
+    return {
+      listening: Boolean(room?.signaller),
+      greeter: greeters.includes(this.myKey),
+      greeters,
+      volunteers: all.filter((b) => b.volunteer).map((b) => b.key),
+    };
+  }
+
+  /** This machine's owner put it forward as a greeter, or changed their mind: tells the others, and acts on it. */
+  volunteered(): void {
+    this.tend();
+    this.beat();
   }
 
   /**
@@ -269,15 +343,30 @@ export class Mesh {
     if (this.stopped) return;
     const same = (a: Link, b: Link) => a.room === b.room && a.secret.equals(b.secret);
     const wanted = [current, ...previous.filter((p) => !same(p, current))];
-    const next = wanted.map((link) => this.rooms.find((r) => same(r.link, link)) ?? this.open(link));
-    for (const r of this.rooms) if (!next.includes(r)) r.signaller.close();
+    const next = wanted.map((link) => this.rooms.find((r) => same(r.link, link)) ?? { id: roomId(link.room), link, since: 0 });
+    // A machine that had left the relays isn't needed there for a new room either, unless `tend` finds it is.
+    const away = this.rooms[0] !== undefined && !this.rooms[0].signaller && this.active().length > 0;
+    for (const r of this.rooms) if (!next.includes(r)) this.leave(r);
     this.rooms = next;
+    if (!away) for (const r of this.rooms) this.enter(r);
+    this.tend();
     if (announce) this.hello();
   }
 
-  private open(link: Link): Room {
-    const room: Room = { id: roomId(link.room), link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
-    return room;
+  /** Starts listening in a room through the relays. */
+  private enter(room: Room): void {
+    room.calm = room.back = undefined;
+    if (room.signaller || this.stopped) return;
+    room.since = Date.now();
+    room.signaller = this.o.signal(room.link, (m) => void this.onSignal(m, room));
+    if (room === this.rooms[0] && this.links.size) this.log("listening at the relays");
+  }
+
+  /** Stops listening there. Links carry on. */
+  private leave(room: Room): void {
+    room.calm = room.back = undefined;
+    room.signaller?.close();
+    room.signaller = undefined;
   }
 
   /** Members last seen answering with another sync protocol than this vine's. */
@@ -351,7 +440,7 @@ export class Mesh {
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
     for (const l of [...this.links.values()]) this.close(l, "stopped");
-    for (const r of this.rooms) r.signaller.close();
+    for (const r of this.rooms) this.leave(r);
   }
 
   private log(m: string) {
@@ -361,14 +450,14 @@ export class Mesh {
   /** Says hello in every room, or to one session in the room it was heard in. */
   private hello(to?: string, room?: Room, via?: string) {
     if (this.stopped) return;
-    for (const r of room ? [room] : this.rooms) void this.say({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) }, r, via);
+    for (const r of room ? [room] : this.rooms.filter((x) => x.signaller)) void this.say({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) }, r, via);
   }
 
   /** Sends a hello, offer or answer: carried by a linked member, or through the room's relays. */
   private async say(m: Record<string, unknown>, room: Room, via?: string): Promise<void> {
     const carrier = via === undefined ? undefined : this.active().find((l) => l.them === via);
     if (carrier) this.send(carrier, { t: "carry", room: room.id, m });
-    else await room.signaller.send(m);
+    else await room.signaller?.send(m);
   }
 
   /** Passes on a linked member's hello, offer or answer: to another linked member, or to someone heard in a room. */
@@ -380,7 +469,7 @@ export class Mesh {
     // Someone whose vine is older sends no beats and doesn't know this frame: they are told through the room.
     if (target?.beats) return this.send(target, { t: "carried", room: f.room, m });
     const arrival = this.arrivals.get(m.to);
-    if (arrival && arrival.room.id === f.room && this.rooms.includes(arrival.room)) void arrival.room.signaller.send(m);
+    if (arrival && arrival.room.id === f.room && this.rooms.includes(arrival.room)) void arrival.room.signaller?.send(m);
   }
 
   /** A room's message for another session: passed on if this machine is linked to it and it isn't listening there itself. */
@@ -392,11 +481,125 @@ export class Mesh {
 
   private tick() {
     if (this.stopped) return;
+    const now = Date.now();
+    // Timers stood still: this machine was asleep. The others have dropped it, whatever its links look like from here.
+    if (now - this.lastTick > 3 * (this.o.beatMs ?? 30_000)) {
+      this.log("back after a pause: listening at the relays");
+      for (const r of this.rooms) this.enter(r);
+      this.hello();
+    }
+    this.lastTick = now;
+    this.tend();
+    this.makeRoom();
     this.meet();
     const knocks = this.knocks();
     const fresh = knocks.some((k) => !this.knocking.has(k.sid));
     this.knocking = new Set(knocks.map((k) => k.sid));
     if (fresh) this.beat();
+  }
+
+  /** This machine as the ranking sees it: a beat no one else gets, so unsigned. */
+  private self(): Beat {
+    return { ...this.state(), key: this.myKey, at: Date.now(), bye: false, sig: "" };
+  }
+
+  private greetersOf(room: Room, beats: Beat[]): Beat[] {
+    return rank(this.o.graphId, room.id, beats, this.o.settleMs ?? 10 * 60_000).slice(0, GREETERS);
+  }
+
+  /** Could someone who is only at that member's relays be heard by this machine's too? Unknown counts as yes. */
+  private sharesRelay(b: Beat): boolean {
+    return !this.relays.length || !b.relays.length || b.relays.some((r) => this.relays.includes(r));
+  }
+
+  /**
+   * Decides, for each room, whether this machine listens there: always while it
+   * is a greeter or has no links, and otherwise only until two greeters have
+   * been seen listening for a while. Without them it goes back, after a wait
+   * that differs between machines: the next in line steps up well before.
+   */
+  private tend(): void {
+    if (this.stopped) return;
+    const now = Date.now();
+    const calmMs = this.o.calmMs ?? 60_000;
+    const links = this.active().length;
+    this.checkRelays(now);
+    const all = [...this.presence.online(now), this.self()];
+    let moved = false;
+    for (const room of this.rooms) {
+      const listening = Boolean(room.signaller);
+      const greeters = this.greetersOf(room, all);
+      const needed = this.o.greeters === false || links === 0 || greeters.some((b) => b.key === this.myKey);
+      const covered = greeters.length === GREETERS && greeters.every((b) => b.open.includes(room.id) && this.sharesRelay(b));
+      if (needed) this.enter(room);
+      else if (listening) {
+        if (!covered || links < 2) room.calm = undefined;
+        else if (now - (room.calm ??= now) >= calmMs) {
+          this.leave(room);
+          if (room === this.rooms[0]) this.log("left the relays: two others are greeting");
+        }
+      } else if (covered) room.back = undefined;
+      else if (now >= (room.back ??= now + calmMs * (0.5 + Math.random() / 2))) this.enter(room);
+      if (listening !== Boolean(room.signaller)) {
+        moved = true;
+        if (room.signaller) this.hello(undefined, room);
+      }
+    }
+    if (moved) this.beat();
+  }
+
+  /**
+   * Can this machine be counted on to greet? Not if no relay is connected, nor
+   * if it hears nothing from the other greeter there: relays can take a
+   * connection and pass nothing on. Then the next in line is picked instead.
+   */
+  private checkRelays(now: number): void {
+    const room = this.rooms[0];
+    if (!room?.signaller) return;
+    const status = Object.entries(room.signaller.status?.() ?? {});
+    const connected = status.filter(([, s]) => s === "open");
+    if (status.length) this.relays = (connected.length ? connected : status).map(([url]) => relayId(url));
+    if (status.length && !connected.length && now - room.since > RELAYS_DOWN_MS) this.cantUntil = now + CANT_GREET_MS;
+
+    const others = this.greetersOf(room, [...this.presence.online(now), this.self()]).filter((b) => b.key !== this.myKey && b.open.includes(room.id) && this.sharesRelay(b));
+    for (const sid of this.greetingSince.keys()) if (!others.some((b) => b.sid === sid)) this.greetingSince.delete(sid);
+    const wait = 4 * (this.o.helloMs ?? 30_000);
+    for (const b of others) {
+      const since = this.greetingSince.get(b.sid) ?? now;
+      this.greetingSince.set(b.sid, since);
+      const heard = this.arrivals.get(b.sid)?.at ?? 0;
+      if (now - Math.max(since, room.since, heard) <= wait) continue;
+      if (this.cantUntil <= now) this.log(`hears nothing from ${fingerprint(b.key)} at the relays: leaving the greeting to others`);
+      this.cantUntil = now + CANT_GREET_MS;
+    }
+  }
+
+  /** A greeter with few links left lets go of members who have plenty, so someone arriving finds a place. */
+  private makeRoom(): void {
+    const active = this.active();
+    const excess = active.length - (this.limits.max - this.limits.spare);
+    if (excess <= 0) return;
+    const { greeter, greeters } = this.greeting();
+    if (!greeter) return;
+    const can = active.flatMap((l) => {
+      const b = l.key ? this.presence.get(l.key) : undefined;
+      return b && b.links >= this.limits.plenty && !greeters.includes(b.key) ? [{ l, links: b.links }] : [];
+    });
+    for (const { l } of can.sort((a, b) => b.links - a.links).slice(0, excess)) {
+      this.spared.set(l.key!, Date.now() + SPARED_MS);
+      this.send(l, { t: "spare" });
+      l.leaving = true;
+      setTimeout(() => this.close(l, "making room for others"), 1000).unref();
+    }
+  }
+
+  /** One of the two let the other go to make room, and they still have links enough. */
+  private isSpared(key: string): boolean {
+    const until = this.spared.get(key);
+    if (until === undefined) return false;
+    if (Date.now() >= until) return !this.spared.delete(key);
+    // Whichever of the two is short of links is an exception.
+    return this.active().length >= 2 && (this.presence.get(key)?.links ?? 0) >= this.limits.plenty;
   }
 
   /** Asks to be introduced to the members online that this machine has no link to. */
@@ -408,13 +611,15 @@ export class Mesh {
     }
   }
 
-  private ask(key: string, sid: string, room: Room, carrier: PeerLink) {
-    if (key === this.myKey || !this.o.isMember(key) || this.linksTo(key).length || this.links.size >= ENOUGH_LINKS || this.isOutdated(key)) return;
+  private ask(key: string, sid: string, room: Room, carrier: PeerLink, upTo = this.limits.enough) {
+    if (key === this.myKey || !this.o.isMember(key) || this.linksTo(key).length || this.links.size >= upTo || this.isOutdated(key) || this.isSpared(key)) return;
     const now = Date.now();
     const last = this.asked.get(key);
     const tries = last?.sid === sid ? last.tries : 0;
     if (tries && now < last!.next) return;
-    this.asked.set(key, { sid, tries: tries + 1, next: now + Math.min((this.o.beatMs ?? 30_000) * 2 ** tries, MAX_ASK_WAIT_MS) });
+    // A machine with only one link needs another before it can leave the relays: it doesn't slow down as much.
+    const beatMs = this.o.beatMs ?? 30_000;
+    this.asked.set(key, { sid, tries: tries + 1, next: now + Math.min(beatMs * 2 ** tries, this.active().length < 2 ? 4 * beatMs : MAX_ASK_WAIT_MS) });
     this.hello(sid, room, carrier.them);
   }
 
@@ -431,7 +636,8 @@ export class Mesh {
       // Someone whose beats get here is linked to one of us, and is introduced to the rest that way.
       if (!this.o.isMember(a.key) || this.presence.get(a.key)) continue;
       const l = this.links.get(sid);
-      if ((l && now - Date.parse(l.since) > helpMs) || (!l && this.failures.has(a.key))) out.push({ sid, key: a.key, room: a.room.id });
+      const full = this.links.size >= this.limits.max;
+      if (l ? now - Date.parse(l.since) > helpMs : full || this.failures.has(a.key)) out.push({ sid, key: a.key, room: a.room.id });
     }
     return out;
   }
@@ -440,7 +646,7 @@ export class Mesh {
     if (!Array.isArray(knocks)) return;
     for (const k of knocks.slice(0, 100)) {
       const room = this.rooms.find((r) => r.id === k?.room);
-      if (room && typeof k.sid === "string" && k.sid !== this.me && typeof k.key === "string") this.ask(k.key, k.sid, room, l);
+      if (room && typeof k.sid === "string" && k.sid !== this.me && typeof k.key === "string") this.ask(k.key, k.sid, room, l, this.limits.max);
     }
   }
 
@@ -448,23 +654,25 @@ export class Mesh {
     return [...this.links.values()].filter((l) => l.state === "active" && !l.leaving);
   }
 
+  /** What this machine's beat says. */
+  private state() {
+    return {
+      sid: this.me,
+      up: this.up,
+      can: Date.now() >= this.cantUntil,
+      rooms: this.rooms.map((r) => r.id),
+      open: this.rooms.filter((r) => r.signaller).map((r) => r.id),
+      relays: this.relays,
+      links: this.active().length,
+      tab: this.o.tab ?? false,
+      volunteer: !this.o.tab && (this.o.volunteer?.() ?? false),
+    };
+  }
+
   /** This machine's beat, as of now. */
   private ownBeat(bye: boolean): Beat {
     this.lastBeatAt = Math.max(Date.now(), this.lastBeatAt + 1); // always later than the one before
-    const rooms = this.rooms.map((r) => r.id);
-    return signBeat(this.o.identity, this.o.graphId, {
-      sid: this.me,
-      at: this.lastBeatAt,
-      up: this.up,
-      can: true,
-      rooms,
-      open: rooms,
-      relays: [],
-      links: this.active().length,
-      tab: false,
-      volunteer: false,
-      bye,
-    });
+    return signBeat(this.o.identity, this.o.graphId, { ...this.state(), at: this.lastBeatAt, bye });
   }
 
   /** Tells every linked member that this machine is here (or, with `bye`, going). */
@@ -488,7 +696,7 @@ export class Mesh {
 
   private onBeats(l: PeerLink, m: any) {
     l.beats = true;
-    if (Array.isArray(m.linked)) l.linked = new Set(m.linked.filter((s: unknown) => typeof s === "string").slice(0, 2 * MAX_LINKS));
+    if (Array.isArray(m.linked)) l.linked = new Set(m.linked.filter((s: unknown) => typeof s === "string").slice(0, 100));
     this.onKnocks(l, m.knocks);
     if (!Array.isArray(m.beats)) return;
     const before = this.present().length;
@@ -555,7 +763,7 @@ export class Mesh {
     if (via === undefined && typeof m.key === "string" && this.o.isMember(m.key)) this.arrivals.set(m.from, { key: m.key, room, at: Date.now() });
     if (m.to && m.to !== this.me) return via === undefined ? this.passOn(m, room) : undefined;
     if (m.type === "hello") {
-      if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key) || this.isOutdated(m.key)) return;
+      if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key) || this.isOutdated(m.key) || this.isSpared(m.key)) return;
       // The same session, still linked or linking: nothing to do.
       const same = this.links.get(m.from);
       if (same && (same.state === "active" || Date.now() - same.lastHeard < 20_000)) return;
@@ -584,8 +792,8 @@ export class Mesh {
   }
 
   private newLink(them: string, room: Room, via: string | undefined, initiator: boolean, key?: string): PeerLink | undefined {
-    if (this.links.size >= MAX_LINKS) {
-      this.log(`ignoring ${them}: ${MAX_LINKS} links already`);
+    if (this.links.size >= this.limits.max) {
+      this.log(`ignoring ${them}: ${this.limits.max} links already`);
       return undefined;
     }
     const pc = new nodeDataChannel.PeerConnection(`vine-mesh-${this.me}-${them}`, rtcConfig(this.o.ice));
@@ -787,6 +995,11 @@ export class Mesh {
         if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
         return this.onBeats(l, m);
       }
+      case "spare": {
+        // They are a greeter making room, and this machine has links enough: no trying to link again for a while.
+        if (l.state === "active" && l.key) this.spared.set(l.key, Date.now() + SPARED_MS);
+        return;
+      }
       case "carry": {
         if (l.state !== "active" || l.leaving) return;
         return this.carry(l, m);
@@ -876,15 +1089,18 @@ export class Mesh {
     if (this.links.get(l.id) !== l) return;
     this.links.delete(l.id);
     // Unless there is another link to them, they are gone as far as this machine knows, until a later beat of theirs comes some other way.
-    if (l.key && l.state === "active" && !this.isOnline(l.key)) this.presence.lost(l.key);
+    if (l.key && l.state === "active" && !this.isOnline(l.key) && !this.spared.has(l.key)) this.presence.lost(l.key);
     try {
       l.pc.close();
     } catch {
       // already closed
     }
     this.o.onChange?.();
+    if (this.stopped) return;
+    // On its own: back to the relays at once.
+    this.tend();
     // Look for the others again soon: this one may come straight back.
-    if (!this.stopped) setTimeout(() => this.hello(), 1000).unref();
+    setTimeout(() => this.hello(), 1000).unref();
   }
 }
 

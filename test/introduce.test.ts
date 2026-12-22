@@ -29,6 +29,7 @@ describe("an introduction", () => {
     net = new Net("g-introduce");
     const [ana, ben, cat] = [net.join("ana"), net.join("ben"), net.join("cat")];
     await waitFor(() => net.linked(ana, ben) && net.linked(ben, cat) && net.linked(ana, cat), "everyone to link");
+    await waitFor(() => [...(ben.mesh as any).links.values()].every((l: any) => l.beats), "ben to hear a beat from each");
     const got: any[] = [];
     const onSignal = (cat.mesh as any).onSignal.bind(cat.mesh);
     (cat.mesh as any).onSignal = (m: any, r: unknown, via?: string) => (via && got.push(m), onSignal(m, r, via));
@@ -51,6 +52,7 @@ describe("an introduction", () => {
     await waitFor(() => net.linked(ana, ben), "the link");
     const asked = (ana.mesh as any).asked as Map<string, { tries: number; next: number }>;
     const carrier = [...(ana.mesh as any).links.values()][0];
+    (ana.mesh as any).active = () => [carrier, carrier]; // with one link it would slow down less
     const cat = net.admit("cat");
     const waits: number[] = [];
     for (let i = 0; i < 4; i++) {
@@ -94,6 +96,14 @@ describe("someone at the relays that not everyone hears", () => {
     mesh.handle = (l: unknown, m: any) => (["beats", "carry", "carried"].includes(m?.t) ? undefined : handle(l, m));
     await waitFor(() => net.linked(ben, cat), "ben to link with the older vine");
     await waitFor(() => net.linked(ana, cat), "ana to link with it through ben");
+  });
+
+  it("gets in through another member when the one who hears them has no room", async () => {
+    const { ana, ben } = await inside();
+    (ben.mesh as any).limits = { max: 1, enough: 1, spare: 0, plenty: 8 };
+    const cat = net.join("cat");
+    await waitFor(() => net.linked(ana, cat), "ana to link with cat");
+    expect(net.linked(ben, cat)).toBe(false);
   });
 
   it("gets in through another member when the one who hears them can't connect", async () => {

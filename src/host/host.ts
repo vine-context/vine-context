@@ -61,7 +61,7 @@ export interface HostOptions {
   /** How long the machine that must change an exposed group secret waits first, in case the change is already on its way (default 3 s). */
   rekeyWaitMs?: number;
   /** Overrides the mesh's ping, hello and connect times (tests). */
-  meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs" | "beatMs" | "helpMs">;
+  meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs" | "beatMs" | "helpMs" | "calmMs" | "settleMs">;
   /**
    * The time, in ms, that this host's own changes are dated and their ids made from (default: the machine's clock).
    * Only `vine demo` passes one, to date its story when it happened. It can only be given in code: no command,
