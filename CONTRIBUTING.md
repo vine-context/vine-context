@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome. For an
 
 ## Build and test
 
-You need Node 20 or later. Nothing is compiled: Relate's native library comes as a prebuilt package, and WebRTC (werift) is plain TypeScript.
+Building and testing need Node 22.18 or later (tsup and Vitest ask for it), though an installed vine runs on Node 20. Nothing is compiled: Relate's native library comes as a prebuilt package, and WebRTC (werift) is plain TypeScript.
 
 ```bash
 npm ci
@@ -35,6 +35,10 @@ It is published from `main` by the *web* workflow, and isn't part of the npm rel
 A pull request never changes the version. If it changes shipped code (`plugin/`, `src/`, `apps/` except `apps/web`, or `models/`), add one notes file under `changes/`, named after the change, with a `### Heading` and a few lines for the changelog. Add `bump: minor` front matter for a new feature. [`changes/README.md`](changes/README.md) has the details, and `npm run versions:check` checks it.
 
 When the pull request merges, the notes become the next release: the version bump, the changelog and the npm publish all happen in CI ([docs/RELEASING.md](docs/RELEASING.md)).
+
+## Reporting a problem
+
+Open an issue with what happened, your `vine --version`, operating system and agent, and the output of `vine doctor`. For a connection problem, say what network each member is on (home, office, VPN, phone hotspot) and paste `vine status`. Take out join codes before you post.
 
 ## Pull requests
 

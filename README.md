@@ -362,6 +362,7 @@ permissions:
 
 | Document | What it covers |
 |---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, notes files and what a pull request needs |
 | [docs/GUIDE.md](docs/GUIDE.md) | Day-to-day use: the plugin, sharing, join codes, a chat's contexts, question threads, undo, staying in sync |
 | [docs/RELATE.md](docs/RELATE.md) | The graph model, each Relate feature and where it is used, and queries to run on the example store |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
