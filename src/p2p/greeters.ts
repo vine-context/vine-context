@@ -16,7 +16,7 @@ import { verifySignature, type Identity } from "../core/identity.js";
 
 /** How many members greet at once. */
 export const GREETERS = 2;
-/** A beat dated further than this from this machine's clock isn't taken (clocks are assumed right). */
+/** A beat dated further than this from this machine's time isn't taken (machines' times are assumed right). */
 const MAX_SKEW_MS = 5 * 60_000;
 
 /** What a machine says about itself, every so often. */

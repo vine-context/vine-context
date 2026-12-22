@@ -959,7 +959,7 @@ export class Host {
       volunteer: on,
       ...(on && !this.mesh ? { note: "Saved. It counts once this context is online." } : {}),
       message: on
-        ? "This machine is put forward to greet: it stays connected to the relays for members who arrive, so the others needn't. The relays see its IP address for as long as it greets."
+        ? "This machine is put forward to greet: it stays connected to the relays for members who arrive, so the others needn't. It is picked first once it has been online for 10 minutes. The relays see its IP address for as long as it greets."
         : "This machine is no longer put forward. It can still be picked when nobody else is there to greet.",
     };
   }
@@ -1231,7 +1231,8 @@ export class Host {
       online: this.mesh?.present().map((k) => this.members.displayName(k)) ?? [],
       members: this.members.current().length,
       people: this.people(),
-      relays_up: Object.values(this.mesh?.relayStatus() ?? {}).filter((s) => s === "open").length,
+      // null when this machine has left the relays to the greeters: only 0 is a problem.
+      relays_up: this.mesh && !this.mesh.greeting().listening ? null : Object.values(this.mesh?.relayStatus() ?? {}).filter((s) => s === "open").length,
       greeting: this.greeting(),
       changes: this.log.size,
       recent: all.slice(0, n).map(({ c, held, until }) => ({

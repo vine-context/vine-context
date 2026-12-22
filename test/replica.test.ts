@@ -617,6 +617,7 @@ describe("replicated graphs", () => {
     // Someone who left the relays volunteers: they are back, and one of the others goes.
     const states = await Promise.all(all.map(status));
     const p = all[states.findIndex((g) => !g.listening)]!;
+    expect((await p.local.request<Row>("activity")).relays_up).toBeNull(); // no relay needed is not no relay reachable
     expect(await p.local.request("greeter", { on: true })).toMatchObject({ volunteer: true });
     expect(await status(p)).toMatchObject({ listening: true, greeter: true, volunteer: true, volunteers: [p.name] });
     await waitFor(async () => (await listening()) === 2);
