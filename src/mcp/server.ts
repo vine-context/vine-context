@@ -1125,15 +1125,21 @@ export class Session {
     this.server.registerTool(
       "sharing",
       {
-        title: "Sharing: status, go offline, go online",
+        title: "Sharing: status, go offline, go online, volunteer to greet",
         description:
           "`status`: whether a context is syncing, its invites (who each is for; open, used or expired), its members (name, key fingerprint, role, agent, online) and the links to them. " +
-          "`off`: stop syncing it and answering its join codes until `on`; your copy keeps working and what you write is sent when you're back. Sharing is on by default.",
-        inputSchema: { action: z.enum(["status", "on", "off"]), context: anyHere },
+          "`off`: stop syncing it and answering its join codes until `on`; your copy keeps working and what you write is sent when you're back. Sharing is on by default. " +
+          "`volunteer`: put this machine forward as a greeter, which stays connected to the public relays for members who arrive so the others needn't; `stand_down` takes it back. " +
+          "It suits a machine that is always on. Only when the person asks, and tell them first that the relays see this machine's IP address while it greets.",
+        inputSchema: { action: z.enum(["status", "on", "off", "volunteer", "stand_down"]), context: anyHere },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
-      wrap(({ action, context }: { action: "status" | "on" | "off"; context?: string }) =>
-        this.onContext(context, (h) => h.request(action === "status" ? "status" : action === "on" ? "start_sharing" : "unshare")),
+      wrap(({ action, context }: { action: "status" | "on" | "off" | "volunteer" | "stand_down"; context?: string }) =>
+        this.onContext(context, (h) =>
+          action === "volunteer" || action === "stand_down"
+            ? h.request("greeter", { on: action === "volunteer" })
+            : h.request(action === "status" ? "status" : action === "on" ? "start_sharing" : "unshare"),
+        ),
       ),
     );
 

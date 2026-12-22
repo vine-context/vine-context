@@ -60,6 +60,8 @@ export interface HostOptions {
   holdMs?: number;
   /** How long the machine that must change an exposed group secret waits first, in case the change is already on its way (default 3 s). */
   rekeyWaitMs?: number;
+  /** This host runs in a browser tab: the last to be picked as a greeter. */
+  tab?: boolean;
   /** Overrides the mesh's ping, hello and connect times (tests). */
   meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs" | "beatMs" | "helpMs" | "calmMs" | "settleMs">;
   /**
@@ -228,6 +230,8 @@ export class Host {
   /** A secret this machine just made, taken into use once its `rekey` is logged. */
   private madeSecret?: string;
   private rekeyTimer?: NodeJS.Timeout;
+  /** This machine's greeter setting, once read. */
+  private volunteer?: boolean;
   /** The latest sync digests (what others' changes meant for this machine's person), newest last. */
   private digests: { at: string; lines: string[] }[] = [];
 
@@ -927,6 +931,47 @@ export class Host {
     }
   }
 
+  private get greeterFile(): string {
+    return join(hostDir(this.o.dataDir, this.o.graph), "greeter.json");
+  }
+
+  /** Did the person put this machine forward as a greeter for this graph (src/p2p/greeters.ts)? */
+  private volunteers(): boolean {
+    this.volunteer ??= (() => {
+      try {
+        return JSON.parse(readFileSync(this.greeterFile, "utf8")).on === true;
+      } catch {
+        return false;
+      }
+    })();
+    return this.volunteer;
+  }
+
+  /** Puts this machine forward as a greeter, or takes that back. Kept across restarts. */
+  setGreeter(on: boolean) {
+    if (on && this.o.tab) throw new ToolError("A browser tab can't be a greeter: it can close at any moment. Volunteer from a machine that has vine installed.");
+    mkdirSync(dirname(this.greeterFile), { recursive: true, mode: 0o700 });
+    writeFileSync(this.greeterFile, JSON.stringify({ on }) + "\n", { mode: 0o600 });
+    this.volunteer = on;
+    this.mesh?.volunteered();
+    this.broadcastLocal({ t: "evt", event: "peers", data: { online: this.mesh?.present().length ?? 0 } });
+    return {
+      volunteer: on,
+      ...(on && !this.mesh ? { note: "Saved. It counts once this context is online." } : {}),
+      message: on
+        ? "This machine is put forward to greet: it stays connected to the relays for members who arrive, so the others needn't. The relays see its IP address for as long as it greets."
+        : "This machine is no longer put forward. It can still be picked when nobody else is there to greet.",
+    };
+  }
+
+  /** Who is at the relays for the others, by name. */
+  private greeting() {
+    const g = this.mesh?.greeting();
+    if (!g) return { listening: false, greeter: false, greeters: [], volunteers: [], volunteer: this.volunteers(), can_volunteer: !this.o.tab };
+    const names = (keys: string[]) => keys.map((k) => this.members.displayName(k));
+    return { ...g, greeters: names(g.greeters), volunteers: names(g.volunteers), volunteer: this.volunteers(), can_volunteer: !this.o.tab };
+  }
+
   /** Joins the mesh (and, as an admin, answers join codes). */
   startSharing(): void {
     if (this.mesh || this.stopped) return;
@@ -962,6 +1007,7 @@ export class Host {
       onSecret: (secret, from) => this.onSecret(secret, from),
       onSecretOk: (commit, from) => void (commit === this.members.rekey?.commit && this.noteMoved(from)),
       onLinked: (key, current) => void (current && this.noteMoved(key)),
+      onHolds: (key) => this.noteMoved(key),
       onOutdated: (key, newer) => {
         const name = this.members.displayName(key);
         const message = newer
@@ -970,6 +1016,9 @@ export class Host {
         this.say(message);
         this.broadcastLocal({ t: "evt", event: "outdated", data: { name, message } });
       },
+      greeters: process.env.VINE_GREETERS !== "off",
+      volunteer: () => this.volunteers(),
+      tab: this.o.tab,
       log: (m) => this.say(m),
       ...this.o.meshTiming,
     });
@@ -1082,6 +1131,8 @@ export class Host {
       case "start_sharing":
         this.startSharing();
         return { sharing: Boolean(this.mesh) };
+      case "greeter":
+        return this.setGreeter(p.on === true);
       case "activity":
         return this.activity(Number(p.limit ?? 30));
       case "describe_context":
@@ -1181,6 +1232,7 @@ export class Host {
       members: this.members.current().length,
       people: this.people(),
       relays_up: Object.values(this.mesh?.relayStatus() ?? {}).filter((s) => s === "open").length,
+      greeting: this.greeting(),
       changes: this.log.size,
       recent: all.slice(0, n).map(({ c, held, until }) => ({
         id: c.id,
@@ -1264,7 +1316,9 @@ export class Host {
       older: (this.mesh?.older() ?? []).map((k) => this.members.displayName(k)),
       // The group secret: how often it has changed, whether this machine has the one in use, and how many earlier rooms it still listens in.
       secret: { changes: this.members.commits.size, in_use: this.secretInUse(), earlier_rooms: this.earlier().length },
+      // Empty while this machine isn't listening at the relays: then the greeters are (below).
       relays: this.mesh?.relayStatus() ?? {},
+      greeting: this.greeting(),
       // The STUN/TURN servers new links use (never a password). Absent when the host was given a fixed list.
       ...(this.o.ice ? {} : { ice: resolveIce(this.o.dataDir).summary }),
       people: this.people(),

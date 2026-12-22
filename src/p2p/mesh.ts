@@ -118,6 +118,8 @@ export interface MeshOptions {
   onSecretOk?(commit: unknown, from: string): void;
   /** A link was proven. `current`: it was set up in the room of the secret in use, so they hold that secret. */
   onLinked?(key: string, current: boolean): void;
+  /** A member said, in a signed beat, that they hold the secret in use. */
+  onHolds?(key: string): void;
   /**
    * A member answered with another sync protocol: their vine needs updating,
    * or (`newer`) this one does. Called once per member.
@@ -705,6 +707,7 @@ export class Mesh {
       return typeof key === "string" && key !== this.myKey && this.o.isMember(key) && this.presence.take(b);
     });
     if (!news.length) return;
+    for (const b of news) if (this.rooms[0] && b.rooms.includes(this.rooms[0].id)) this.o.onHolds?.(b.key);
     for (const other of this.active()) {
       if (other === l) continue;
       const pass = this.newsFor(other, news);
