@@ -61,7 +61,7 @@ export interface HostOptions {
   /** How long the machine that must change an exposed group secret waits first, in case the change is already on its way (default 3 s). */
   rekeyWaitMs?: number;
   /** Overrides the mesh's ping, hello and connect times (tests). */
-  meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs">;
+  meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs" | "beatMs">;
   /**
    * The time, in ms, that this host's own changes are dated and their ids made from (default: the machine's clock).
    * Only `vine demo` passes one, to date its story when it happened. It can only be given in code: no command,
@@ -950,7 +950,7 @@ export class Host {
       have: () => this.log.have(),
       missing: (theirs) => this.log.missing(theirs),
       receive: (changes, from) => this.receive(changes, from),
-      onChange: () => this.broadcastLocal({ t: "evt", event: "peers", data: { online: this.mesh?.online().length ?? 0 } }),
+      onChange: () => this.broadcastLocal({ t: "evt", event: "peers", data: { online: this.mesh?.present().length ?? 0 } }),
       onUnreachable: (key) => {
         const advice = this.unreachableAdvice([key]);
         this.say(advice.message);
@@ -1119,7 +1119,7 @@ export class Host {
       description: this.members.description,
       created_by: this.members.creator() ? this.members.displayName(this.members.creator()!.key) : null,
       you: { name: this.members.displayName(this.me), role: this.members.roleAt(this.me, new Date().toISOString()), fingerprint: fingerprint(this.me) },
-      sharing: { sharing: Boolean(this.mesh), online: this.mesh?.online().filter((l) => l.state === "active").length ?? 0 },
+      sharing: { sharing: Boolean(this.mesh), online: this.mesh?.present().length ?? 0 },
       people: this.people(),
       post_quantum: this.postQuantum(),
       log: { changes: this.log.size, held: this.log.heldChanges().length, refused: this.refused.size },
@@ -1177,7 +1177,7 @@ export class Host {
       created_by: this.members.creator() ? this.members.displayName(this.members.creator()!.key) : null,
       you: { name: this.members.displayName(this.me), role: this.members.roleAt(this.me, new Date().toISOString()), fingerprint: fingerprint(this.me) },
       sharing: Boolean(this.mesh),
-      online: this.mesh?.online().filter((l) => l.state === "active").map((l) => this.members.displayName(l.key)) ?? [],
+      online: this.mesh?.present().map((k) => this.members.displayName(k)) ?? [],
       members: this.members.current().length,
       people: this.people(),
       relays_up: Object.values(this.mesh?.relayStatus() ?? {}).filter((s) => s === "open").length,
@@ -1211,6 +1211,7 @@ export class Host {
   }
 
   people() {
+    const online = this.mesh && new Set(this.mesh.present());
     return this.members.all().map((m) => ({
       name: this.members.displayName(m.key),
       fingerprint: fingerprint(m.key),
@@ -1224,7 +1225,7 @@ export class Host {
       agent: m.about?.agent ? `${m.about.agent}${m.about.agent_version ? ` ${m.about.agent_version}` : ""}` : null,
       vine: m.about?.vine ?? null,
       platform: m.about?.platform ?? null,
-      online: m.key === this.me ? Boolean(this.mesh) : Boolean(this.mesh?.isOnline(m.key)),
+      online: m.key === this.me ? Boolean(this.mesh) : Boolean(online?.has(m.key)),
     }));
   }
 

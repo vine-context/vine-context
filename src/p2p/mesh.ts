@@ -30,6 +30,10 @@
 // as they come. Links are pinged; one that goes quiet is dropped and set up
 // again.
 //
+// {t:"beats"} carries who is online: this machine's own signed beat, and the
+// beats of members the other side isn't linked to (src/p2p/greeters.ts). A
+// vine from before this ignores frames it doesn't know.
+//
 // When someone is removed the group secret changes (src/host/host.ts). The new
 // one travels over proven links as {t:"secret"}, answered by {t:"secret_ok"}.
 // A machine also stays in the rooms of earlier secrets for a while, so a
@@ -41,6 +45,7 @@ import type { Change, Have } from "../core/changes.js";
 import { fingerprint, isPqKey, verifyPqSignature, verifySignature, type Identity } from "../core/identity.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
+import { Presence, roomId, signBeat, type Beat } from "./greeters.js";
 import { prepareIce, rtcConfig, wantsRelay, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
 import { b64u, checkProof, proof, type Link } from "./link.js";
@@ -102,9 +107,13 @@ export interface MeshOptions {
   helloMs?: number;
   /** How long a link may take to connect before it's dropped (default 45 s). */
   connectMs?: number;
+  /** How often a machine's beat goes out (default 30 s). A member counts as online for three of these after the last. */
+  beatMs?: number;
 }
 
 interface Room {
+  /** Its name in beats. */
+  id: string;
   link: Link;
   signaller: Signaller;
 }
@@ -138,6 +147,8 @@ interface PeerLink {
   mine?: { c: string; ss: Buffer };
   /** The link's keys, once their proof checked out: every later frame, both ways, is sealed with them. */
   sealer?: Sealer;
+  /** The sessions they said they are linked to, by id. */
+  linked: Set<string>;
 }
 
 /** Failed attempts in a row before a member counts as unreachable. */
@@ -182,12 +193,18 @@ export class Mesh {
   private stopped = false;
   private lastHelloReply = new Map<string, number>();
   private failures = new Map<string, { attempts: number; since: string }>();
+  private presence: Presence;
+  private readonly up = Date.now();
+  private lastBeatAt = 0;
 
   constructor(private o: MeshOptions) {
+    const beatMs = o.beatMs ?? 30_000;
+    this.presence = new Presence(o.graphId, 3 * beatMs);
     this.setGroup(o.group, o.previous ?? [], false);
     const pingMs = o.pingMs ?? 15_000;
     this.timers.push(setInterval(() => this.hello(), o.helloMs ?? 30_000));
     this.timers.push(setInterval(() => this.keepalive(pingMs), pingMs));
+    this.timers.push(setInterval(() => this.beat(), beatMs));
     for (const t of this.timers) t.unref();
     this.hello();
   }
@@ -226,7 +243,7 @@ export class Mesh {
   }
 
   private open(link: Link): Room {
-    const room: Room = { link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
+    const room: Room = { id: roomId(link.room), link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
     return room;
   }
 
@@ -262,6 +279,13 @@ export class Mesh {
     return [...this.links.values()].some((l) => l.key === key && l.state === "active");
   }
 
+  /** Members online: linked to this machine, or heard of through someone who is. */
+  present(): string[] {
+    const heard = this.presence.online().map((b) => b.key);
+    const linked = [...this.links.values()].flatMap((l) => (l.key && l.state === "active" ? [l.key] : []));
+    return [...new Set([...heard, ...linked])].filter((k) => k !== this.myKey && this.o.isMember(k));
+  }
+
   /** Sends new changes to every linked member, except the one they came from. */
   broadcast(changes: Change[], exceptKey?: string): void {
     if (!changes.length) return;
@@ -290,6 +314,7 @@ export class Mesh {
 
   stop(): void {
     if (this.stopped) return;
+    this.beat(true);
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
     for (const l of [...this.links.values()]) this.close(l, "stopped");
@@ -304,6 +329,64 @@ export class Mesh {
   private hello(to?: string, room?: Room) {
     if (this.stopped) return;
     for (const r of room ? [room] : this.rooms) void r.signaller.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
+  }
+
+  private active(): PeerLink[] {
+    return [...this.links.values()].filter((l) => l.state === "active" && !l.leaving);
+  }
+
+  /** This machine's beat, as of now. */
+  private ownBeat(bye: boolean): Beat {
+    this.lastBeatAt = Math.max(Date.now(), this.lastBeatAt + 1); // always later than the one before
+    const rooms = this.rooms.map((r) => r.id);
+    return signBeat(this.o.identity, this.o.graphId, {
+      sid: this.me,
+      at: this.lastBeatAt,
+      up: this.up,
+      can: true,
+      rooms,
+      open: rooms,
+      relays: [],
+      links: this.active().length,
+      tab: false,
+      volunteer: false,
+      bye,
+    });
+  }
+
+  /** Tells every linked member that this machine is here (or, with `bye`, going). */
+  private beat(bye = false): void {
+    const active = this.active();
+    if (!active.length) return;
+    this.presence.prune((k) => this.o.isMember(k));
+    const mine = this.ownBeat(bye);
+    for (const l of active) this.sendBeats(l, [mine]);
+  }
+
+  private sendBeats(l: PeerLink, beats: Beat[]) {
+    this.send(l, { t: "beats", beats, linked: this.active().map((o) => o.them) });
+  }
+
+  /** Beats worth passing to a neighbour: not theirs, nor of anyone they are linked to and hear from themselves. */
+  private newsFor(l: PeerLink, beats: Beat[]): Beat[] {
+    return beats.filter((b) => b.key !== l.key && !l.linked.has(b.sid));
+  }
+
+  private onBeats(l: PeerLink, m: any) {
+    if (Array.isArray(m.linked)) l.linked = new Set(m.linked.filter((s: unknown) => typeof s === "string").slice(0, 2 * MAX_LINKS));
+    if (!Array.isArray(m.beats)) return;
+    const before = this.present().length;
+    const news = (m.beats as unknown[]).slice(0, 1000).filter((b): b is Beat => {
+      const key = (b as Beat | null)?.key;
+      return typeof key === "string" && key !== this.myKey && this.o.isMember(key) && this.presence.take(b);
+    });
+    if (!news.length) return;
+    for (const other of this.active()) {
+      if (other === l) continue;
+      const pass = this.newsFor(other, news);
+      if (pass.length) this.sendBeats(other, pass);
+    }
+    if (this.present().length !== before) this.o.onChange?.();
   }
 
   private keepalive(pingMs: number) {
@@ -401,6 +484,7 @@ export class Mesh {
       initiator,
       early: [],
       kex: new Kex(),
+      linked: new Set(),
     };
     this.links.set(them, l);
     pc.onStateChange((s) => {
@@ -550,6 +634,9 @@ export class Mesh {
         this.o.onLinked?.(l.key, l.room === this.rooms[0]);
         this.send(l, { t: "have", have: this.o.have() });
         this.giveSecret(l);
+        // Who else is online, and that this link is now one of ours.
+        this.sendBeats(l, this.newsFor(l, this.presence.online()));
+        this.beat();
         // The other side may have checked us first and already sent its sync frames.
         for (const f of l.early.splice(0)) await this.handle(l, f);
         return;
@@ -575,6 +662,10 @@ export class Mesh {
       case "secret_ok": {
         if (l.state !== "active") return;
         return this.o.onSecretOk?.(m.commit, l.key!);
+      }
+      case "beats": {
+        if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
+        return this.onBeats(l, m);
       }
       case "ping":
         return this.send(l, { t: "pong" });
@@ -654,6 +745,8 @@ export class Mesh {
   private forget(l: PeerLink) {
     if (this.links.get(l.id) !== l) return;
     this.links.delete(l.id);
+    // Unless there is another link to them, they are gone as far as this machine knows, until a later beat of theirs comes some other way.
+    if (l.key && l.state === "active" && !this.isOnline(l.key)) this.presence.lost(l.key);
     try {
       l.pc.close();
     } catch {
