@@ -5,10 +5,13 @@
 // view opens. People, roles and join codes are on that view's People tab.
 
 import { Alert } from "@squonkstack/ui/alert";
+import { Button } from "@squonkstack/ui/button";
+import { Code } from "@squonkstack/ui/code";
+import { HStack } from "@squonkstack/ui/hstack";
 import { Text } from "@squonkstack/ui/text";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useCallback, useEffect, useState } from "react";
-import { usePoll, type Bridge } from "../bridge";
+import { copyText, usePoll, type Bridge } from "../bridge";
 import { Group, Pairs, Row, RowSwitch } from "./rows";
 
 /** What `sharing` (action `status`) and the `console` view answer with: the parts shown here. */
@@ -44,6 +47,48 @@ export const isConnection = (v: unknown): v is ConnectionState => !!v && typeof 
 
 /** A relay as a person reads it: its host. */
 export const relayHost = (url: string) => url.replace(/^wss?:\/\//, "").replace(/\/$/, "");
+
+/** A command to run in a terminal, with a button that copies it. */
+function Command({ children }: { children: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <HStack gap="sm" align="center" wrap>
+      <Code>{children}</Code>
+      <Button aria-label={`Copy: ${children}`} onClick={() => void copyText(children).then(setCopied)}>
+        {copied ? "Copied" : "Copy"}
+      </Button>
+    </HStack>
+  );
+}
+
+/** How to add or change a TURN server. It is done in a terminal, because its password must not pass through the chat. */
+const TurnSteps = ({ set, env }: { set: boolean; env: boolean }) => (
+  <VStack gap="sm">
+    {env ? (
+      <Text>Your servers come from VINE_ICE, which replaces this setting. Add the TURN server there, or remove VINE_ICE to use the commands in the guide.</Text>
+    ) : (
+      <>
+        <Text>Run one of these in a terminal. It asks for the key or password there, so your agent never sees it.</Text>
+        <VStack gap="xxs">
+          <Text weight="bold">Cloudflare (free for this use)</Text>
+          <Command>vine turn set --provider cloudflare</Command>
+        </VStack>
+        <VStack gap="xxs">
+          <Text weight="bold">Your own server</Text>
+          <Command>vine turn set turn.example.org --user NAME</Command>
+        </VStack>
+        {set && (
+          <VStack gap="xxs">
+            <Text weight="bold">Check it, or remove it</Text>
+            <Command>vine turn test</Command>
+            <Command>vine turn clear</Command>
+          </VStack>
+        )}
+        <Text tone="muted">Works from the next connection, in every context on this machine. It only carries encrypted data.</Text>
+      </>
+    )}
+  </VStack>
+);
 
 export function Connection({ b, context, initial }: { b: Bridge; context?: string; initial?: ConnectionState }) {
   const [state, setState] = useState<ConnectionState | undefined>(initial);
@@ -132,8 +177,10 @@ export function Connection({ b, context, initial }: { b: Bridge; context?: strin
           <Row
             name="TURN server"
             tone={ice.turn && ice.problem ? "warning" : undefined}
-            help={ice.turn && ice.problem ? `Not in use: ${ice.problem}` : "Carries a link when two machines can’t connect directly."}
-            value={ice.turn ?? "None"}
+            help={ice.turn && ice.problem ? `Not in use: ${ice.problem}` : ice.turn ? "Carries a link when two machines can’t connect directly." : "Optional. Add one if you can’t connect to anyone."}
+            value={ice.turn ?? undefined}
+            moreLabel={ice.turn ? "Change" : "Set up"}
+            more={<TurnSteps set={!!ice.turn} env={ice.source === "env"} />}
           />
         )}
         <Row

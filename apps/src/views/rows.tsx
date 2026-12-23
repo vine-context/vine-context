@@ -30,10 +30,10 @@ export const Group = ({ title, id, children }: { title: string; id?: string; chi
 
 /**
  * One row. `value` is plain text to read, `control` something to press.
- * `more` is closed behind a Show button until asked for. On a narrow screen a
+ * `more` is closed behind a button (Show, or `moreLabel`) until asked for. On a narrow screen a
  * value too long to sit beside its name goes under it.
  */
-export function Row(p: { name: string; help?: ReactNode; tone?: "warning" | "error"; value?: ReactNode; control?: ReactNode; more?: ReactNode }) {
+export function Row(p: { name: string; help?: ReactNode; tone?: "warning" | "error"; value?: ReactNode; control?: ReactNode; more?: ReactNode; moreLabel?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Block paddingInline="md" paddingBlock="sm">
@@ -51,8 +51,8 @@ export function Row(p: { name: string; help?: ReactNode; tone?: "warning" | "err
             )}
             {p.control}
             {p.more && (
-              <Button variant="secondary" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${p.name.toLowerCase()}`} onClick={() => setOpen(!open)}>
-                {open ? "Hide" : "Show"} {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
+              <Button variant="secondary" aria-expanded={open} aria-label={`${open ? "Hide" : (p.moreLabel ?? "Show")}: ${p.name}`} onClick={() => setOpen(!open)}>
+                {open ? "Hide" : (p.moreLabel ?? "Show")} {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
               </Button>
             )}
           </div>
