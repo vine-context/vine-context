@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.5.3 (2026-12-23)
+
+### `vine example` leaves out Relate's writer markers
+
+The example stores no longer ship the `.cypherlite.writer` files that Relate leaves while a store is open for writing, and `vine example` skips them when it copies a store. (The `.cypherlite.lock` files stay: they are part of the store, and it won't open without them.)
+
+### Faster joins where UDP is blocked
+
+On a network that blocks UDP, a join through a TURN server now takes about 2.5 seconds. It took about 14 when the server was set for UDP. Such a server is now asked over TCP from the start, not only after 6 seconds without an answer, and once a TURN server has lent an address Vine waits only half a second for others.
+
+### Machines link again promptly when a first try goes wrong
+
+Two members' machines could take 30 seconds or more to link, and so to sync, in two cases: when the connection between them failed on one side only, and the other side kept waiting on it; and when someone had only just joined, and a machine that hadn't heard of them yet ignored their first hello. Both now recover within a few seconds. For the first case both machines need this version; older ones still link as before.
+
+### Adding a claim that repeats another says so
+
+Adding a claim that a current one already makes recorded it a second time and said nothing. It is still recorded, but the result of `add_claim` now lists the claims it repeats under `repeats`, with a `note` that suggests linking the two with SUPPORTS or withdrawing the new one. Case and punctuation don't matter. A claim that is close but not the same is listed too, since it may correct or contradict the one it resembles. Claims are compared by their words, so the same fact in quite different words is not noticed.
+
+### Setup's lines for other agents name the new vine when an older one comes first on the PATH
+
+When `vine setup` installs or finds this version but an older `vine` comes first on your PATH, the MCP settings it prints for other agents (Cursor, VS Code, Claude Desktop…) now name the new vine by its full path. Before, they named the older one, so an agent set up from them started the old version. If setup can't find the new one, it says next to the settings that they start the old one. The README now suggests `npx vine-context@latest setup`, since `npx vine-context` runs an older copy already installed.
+
+### Setup is clearer about what matters
+
+- A fresh install no longer warns that the plugin is newer than vine while that release is still being built, when there was nothing to update to.
+- Setup no longer walks you into a Cloudflare form when you press Enter on a network that may need TURN. Skipping is the default, `vine setup --yes` no longer fails there, and it tells you the command to add one later.
+- Ctrl-C at any question stops setup and says what was already done. At the hidden key question it used to carry on.
+- Setup ends on what to do next. The settings for other agents are printed only when it found neither Claude Code nor Codex, or with `--agent none`.
+
 ## 0.5.2 (2026-12-23)
 
 ### Updating with the installer keeps your contexts
