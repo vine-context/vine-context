@@ -25,6 +25,27 @@ describe("an introduction", () => {
     await waitFor(() => cat.held.size === 1, "cat to get what ana writes");
   });
 
+  it("is made again soon when the link fails on one side only", async () => {
+    net = new Net("g-introduce", { pingMs: 15_000 }); // slow pings: they aren't what tells the other side
+    const [a, b, c] = ["ana", "ben", "cat"].map((x) => net.admit(x)) as [any, any, any];
+    const deafTo = (key: string, sid: () => string | undefined) => (dir: string, m: any) => !(dir === "in" && (m.key === key || m.from === sid()));
+    const ana = net.start(a, {}, deafTo(c.publicKey, () => (cat?.mesh as any)?.me));
+    const ben = net.start(b);
+    const cat = net.start(c, {}, deafTo(a.publicKey, () => (ana.mesh as any)?.me));
+    await waitFor(() => net.linked(ana, cat), "ana and cat to link through ben");
+    const told: any[] = [];
+    const onSignal = (cat.mesh as any).onSignal.bind(cat.mesh);
+    (cat.mesh as any).onSignal = (m: any, r: unknown, via?: string) => (m.type === "gone" && told.push(via), onSignal(m, r, via));
+    // Ana loses her end, and nothing of that travels over the connection.
+    const theirs = [...(cat.mesh as any).links.values()].find((l: any) => l.key === ana.key);
+    const l = [...(ana.mesh as any).links.values()].find((x: any) => x.key === cat.key);
+    l.pc.close = () => undefined;
+    l.ch = undefined;
+    (ana.mesh as any).forget(l);
+    await waitFor(() => net.linked(ana, cat) && ![...(cat.mesh as any).links.values()].includes(theirs), "a new link", 12_000);
+    expect(told).toContain((ben.mesh as any).me);
+  });
+
   it("isn't passed on in someone else's name", async () => {
     net = new Net("g-introduce");
     const [ana, ben, cat] = [net.join("ana"), net.join("ben"), net.join("cat")];

@@ -36,7 +36,7 @@
 // vine from before this ignores frames it doesn't know.
 //
 // Members are introduced over the links there already are: {t:"carry"} asks
-// the other side to pass a hello, offer or answer to someone it is linked to,
+// the other side to pass a hello, offer, answer or gone to someone it is linked to,
 // or to someone it hears in a relay room, and {t:"carried"} is one passed on.
 // They are treated as if heard in the room, and no more trusted: the proofs
 // above are what tie a link to a member. A beats frame's `knocks` are members
@@ -88,6 +88,10 @@ const MAX_CARRY = 64 * 1024;
 const OUTDATED_MS = 10 * 60_000;
 /** Links to one member at a time: the one in use, and one being set up to replace it. */
 const LINKS_PER_KEY = 2;
+/** The least time between two answers to one session's hellos. */
+const HELLO_REPLY_MS = 5000;
+/** How long a proven link has to answer when its other end is said to be gone. */
+const PROBE_MS = 3000;
 
 export interface MeshOptions {
   /** The room of the group secret in use. */
@@ -197,7 +201,13 @@ interface PeerLink {
   lastHeard: number;
   since: string;
   answer?: { sdp: string; sdpType: string };
+  /** Names the offer this link was made from, so an answer or a "gone" meant for an earlier try isn't taken for this one. Older vines send none. */
+  offerId?: string;
   initiator: boolean;
+  /** Asked if it is still there (probe), and not yet answered. */
+  probing?: boolean;
+  /** It never found a route between the two machines (noteFailure). */
+  failed?: boolean;
   /** Being dropped (its member was removed): told of the removal, then closed. Nothing else is sent. */
   leaving?: boolean;
   /** Sync frames that arrived before this side finished checking the link: handled once it has. */
@@ -218,12 +228,12 @@ interface PeerLink {
   beats?: boolean;
 }
 
-/** The three messages a room carries, and that members pass on for each other. */
+/** The messages a room carries, and that members pass on for each other. */
 const isSignal = (m: any): boolean =>
   m !== null &&
   typeof m === "object" &&
   typeof m.from === "string" &&
-  (m.type === "hello" || ((m.type === "offer" || m.type === "answer") && typeof m.sdp === "string" && m.sdp.length <= MAX_CARRY));
+  (m.type === "hello" || (m.type === "gone" && typeof m.offer === "string" && m.offer.length <= 100) || ((m.type === "offer" || m.type === "answer") && typeof m.sdp === "string" && m.sdp.length <= MAX_CARRY));
 
 /** Failed attempts in a row before a member counts as unreachable. */
 const UNREACHABLE_AFTER = 2;
@@ -266,6 +276,8 @@ export class Mesh {
   private timers: NodeJS.Timeout[] = [];
   private stopped = false;
   private lastHelloReply = new Map<string, number>();
+  /** Sessions whose hello came too soon after the last answer: answered when it is time. */
+  private owedHellos = new Set<string>();
   private failures = new Map<string, { attempts: number; since: string }>();
   private readonly limits: LinkLimits;
   private presence: Presence;
@@ -455,14 +467,17 @@ export class Mesh {
     for (const r of room ? [room] : this.rooms.filter((x) => x.signaller)) void this.say({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) }, r, via);
   }
 
-  /** Sends a hello, offer or answer: carried by a linked member, or through the room's relays. */
+  /**
+   * Sends one of a room's messages: carried by a linked member, or through the
+   * room's relays. Away from the relays, anyone linked to its receiver will do.
+   */
   private async say(m: Record<string, unknown>, room: Room, via?: string): Promise<void> {
-    const carrier = via === undefined ? undefined : this.active().find((l) => l.them === via);
+    const carrier = (via === undefined ? undefined : this.active().find((l) => l.them === via)) ?? (room.signaller ? undefined : this.active().find((l) => typeof m.to === "string" && l.linked.has(m.to)));
     if (carrier) this.send(carrier, { t: "carry", room: room.id, m });
     else await room.signaller?.send(m);
   }
 
-  /** Passes on a linked member's hello, offer or answer: to another linked member, or to someone heard in a room. */
+  /** Passes on a linked member's message for a room: to another linked member, or to someone heard in a room. */
   private carry(l: PeerLink, f: any) {
     const m = f.m;
     // Only in their own name, and only what a room carries.
@@ -734,6 +749,19 @@ export class Mesh {
     }
   }
 
+  /** Closes a proven link if a ping sent now brings no word back. */
+  private probe(l: PeerLink) {
+    if (l.probing) return;
+    l.probing = true;
+    const asked = Date.now();
+    l.lastHeard = Math.min(l.lastHeard, asked - 1);
+    this.send(l, { t: "ping" });
+    setTimeout(() => {
+      l.probing = false;
+      if (this.links.get(l.id) === l && l.lastHeard < asked) this.close(l, "their end of it ended");
+    }, PROBE_MS).unref();
+  }
+
   private linksTo(key: string): PeerLink[] {
     return [...this.links.values()].filter((l) => l.key === key);
   }
@@ -760,7 +788,7 @@ export class Mesh {
     return this.linksTo(key).length < LINKS_PER_KEY;
   }
 
-  /** A hello, offer or answer: from the room's relays, or carried by a linked session (`via`). */
+  /** A hello, offer, answer or gone: from the room's relays, or carried by a linked session (`via`). */
   private async onSignal(m: any, room: Room, via?: string): Promise<void> {
     if (this.stopped || !m || typeof m.from !== "string" || m.from === this.me) return;
     if (via === undefined && typeof m.key === "string" && this.o.isMember(m.key)) this.arrivals.set(m.from, { key: m.key, room, at: Date.now() });
@@ -774,24 +802,52 @@ export class Mesh {
       if (!this.makeWayFor(m.key, m.from)) return;
       if (this.myKey < m.key) return this.offer(m.from, m.key, room, via);
       // They make the offer: make sure they've heard of us.
-      const last = this.lastHelloReply.get(m.from) ?? 0;
-      if (Date.now() - last > 5000) {
-        this.lastHelloReply.set(m.from, Date.now());
-        this.hello(m.from, room, via);
-      }
-      return;
+      return this.replyHello(m.from, room, via);
     }
     if (m.type === "offer" && typeof m.sdp === "string" && typeof m.key === "string") return this.answer(m, room, via);
     if (m.type === "answer" && typeof m.sdp === "string") {
       const l = this.links.get(m.from);
-      if (!l || !l.initiator || l.answer) return;
+      if (!l || !l.initiator || l.answer || (m.offer !== undefined && m.offer !== l.offerId)) return;
       l.answer = { sdp: m.sdp, sdpType: m.sdpType };
       try {
         l.pc.setRemoteDescription(m.sdp, m.sdpType);
       } catch (e) {
         this.close(l, `bad answer: ${(e as Error).message}`);
       }
+      return;
     }
+    if (m.type === "gone" && typeof m.offer === "string") {
+      // Their end of a link has ended. This end may never hear of it any other way: let go, so the two can try again.
+      // Like hellos and offers this isn't signed, so a proven link isn't closed on its word, only asked if it is still there.
+      const l = this.links.get(m.from);
+      if (!l || l.offerId !== m.offer) return;
+      if (l.state === "active") return this.probe(l);
+      if (m.failed === true) this.noteFailure(l);
+      this.close(l, "their end of it ended");
+    }
+  }
+
+  /**
+   * Answers a hello with one of our own, at most once every HELLO_REPLY_MS to
+   * each session. One that comes sooner is answered when that time is up, not
+   * dropped: they may have ignored the last answer (as from a stranger, their
+   * log not yet holding our add_member) and be asking again because they no
+   * longer would.
+   */
+  private replyHello(to: string, room: Room, via?: string) {
+    const wait = (this.lastHelloReply.get(to) ?? 0) + HELLO_REPLY_MS - Date.now();
+    if (wait <= 0) {
+      this.lastHelloReply.set(to, Date.now());
+      return this.hello(to, room, via);
+    }
+    if (this.owedHellos.has(to)) return;
+    this.owedHellos.add(to);
+    setTimeout(() => {
+      this.owedHellos.delete(to);
+      if (this.stopped || this.links.has(to) || !this.rooms.includes(room)) return;
+      this.lastHelloReply.set(to, Date.now());
+      this.hello(to, room, via);
+    }, wait).unref();
   }
 
   private newLink(them: string, room: Room, via: string | undefined, initiator: boolean, key?: string): PeerLink | undefined {
@@ -830,11 +886,12 @@ export class Mesh {
     if (this.stopped || this.links.has(them) || !this.rooms.includes(room) || !this.makeWayFor(key, them)) return;
     const l = this.newLink(them, room, via, true, key);
     if (!l) return;
+    l.offerId = b64u(randomBytes(6));
     const dc = l.pc.createDataChannel("vine-mesh");
     this.attach(l, new FramedChannel(dc));
     try {
       const offer = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
-      const msg = { type: "offer", from: this.me, to: them, key: this.myKey, sdp: offer.sdp, sdpType: offer.type };
+      const msg = { type: "offer", from: this.me, to: them, key: this.myKey, offer: l.offerId, sdp: offer.sdp, sdpType: offer.type };
       await this.say(msg, room, via);
       // Relays can drop messages: resend until answered.
       const retry = setInterval(() => {
@@ -850,21 +907,29 @@ export class Mesh {
 
   private async answer(m: any, room: Room, via?: string) {
     if (!this.o.isMember(m.key) || this.isOutdated(m.key)) return;
+    const offerId = typeof m.offer === "string" ? m.offer : undefined;
     const existing = this.links.get(m.from);
-    if (existing) {
-      if (existing.answer && !existing.initiator) await this.say({ type: "answer", from: this.me, to: m.from, ...existing.answer }, existing.room, via);
+    if (existing && existing.offerId === offerId) {
+      if (existing.answer && !existing.initiator) await this.say({ type: "answer", from: this.me, to: m.from, offer: offerId, ...existing.answer }, existing.room, via);
       return;
+    }
+    if (existing) {
+      // They gave up on the link this machine still has and are trying again: the answer to their earlier offer is no use to them.
+      // A proven link is left alone (offers aren't signed). If it is dead its pings will tell, and their offer is sent again until then.
+      if (existing.state === "active" || existing.initiator) return;
+      this.close(existing, "they are trying again");
     }
     await prepareIce(this.o.ice);
     if (this.stopped || this.links.has(m.from) || !this.rooms.includes(room) || !this.makeWayFor(m.key, m.from)) return;
     const l = this.newLink(m.from, room, via, false, m.key);
     if (!l) return;
+    l.offerId = offerId;
     l.pc.onDataChannel((dc) => this.attach(l, new FramedChannel(dc)));
     try {
       l.pc.setRemoteDescription(m.sdp, m.sdpType);
       const local = await gathered(l.pc, { relay: wantsRelay(this.o.ice) });
       l.answer = { sdp: local.sdp, sdpType: local.type };
-      await this.say({ type: "answer", from: this.me, to: m.from, ...l.answer }, room, via);
+      await this.say({ type: "answer", from: this.me, to: m.from, offer: offerId, ...l.answer }, room, via);
     } catch (e) {
       this.log(`answer to ${m.from} failed: ${(e as Error).message}`);
       this.forget(l);
@@ -1072,6 +1137,7 @@ export class Mesh {
     if (!l.key || l.state !== "connecting" || this.stopped || this.links.get(l.id) !== l) return;
     if (l.initiator && !l.answer) return; // the answer never came: a relay problem, not a network one
     const f = this.failures.get(l.key) ?? { attempts: 0, since: new Date().toISOString() };
+    l.failed = true;
     f.attempts++;
     this.failures.set(l.key, f);
     this.log(`couldn't connect to ${fingerprint(l.key)} (attempt ${f.attempts}): found them, but no direct or relayed route worked`);
@@ -1098,6 +1164,8 @@ export class Mesh {
     } catch {
       // already closed
     }
+    // The other end may not notice (a connection can fail on one side only), and would keep this link and ignore hellos: tell it.
+    if (!this.stopped && l.offerId) void this.say({ type: "gone", from: this.me, to: l.them, offer: l.offerId, ...(l.failed ? { failed: true } : {}) }, l.room, l.via);
     this.o.onChange?.();
     if (this.stopped) return;
     // On its own: back to the relays at once.

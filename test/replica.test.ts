@@ -189,6 +189,9 @@ describe("replicated graphs", () => {
     await bob.call("add_claim", { text: "Now bob can write" });
     await waitFor(has(alice, "Now bob can write"));
 
+    // The removal reaches carol over a link she already has: once removed, nobody sets up a new one with her.
+    await waitFor(has(carol, "Now bob can write"));
+    await waitFor(async () => (await alice.local.request<Row>("status")).links.filter((l: Row) => l.state === "active").length === 2);
     await alice.local.request("remove", { name: "carol" });
     await waitFor(async () => (await bob.local.request<Row>("info")).people.find((p: Row) => p.name === "carol")?.removed_at);
     await waitFor(() => carol.events.some((e) => e.event === "removed"));

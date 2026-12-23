@@ -294,6 +294,13 @@ Considered and not chosen:
   offer in a member's name never closes a proven link to that member: a new
   link replaces the old one only once it is proven. A machine on an older
   handshake can't link, and is reported as needing an update.
+- **A link can fail on one side only**, and the connection itself doesn't
+  always tell the other side. The side that lost it says so
+  in the room, or through a member both are linked to (`gone`, naming the offer
+  the link was made from), and both start again. Each offer has an id that its answer repeats, so an answer to an
+  earlier try is never taken for the current one. A `gone` isn't signed either,
+  so it never closes a proven link by itself: that link is pinged, and closed
+  only if nothing comes back within three seconds.
 - **The `v` in the handshake is the sync protocol number**, 3
   (`SYNC_PROTOCOL` in `src/core/versions.ts`). It says which machines can sync
   with each other, and changes only when a change to syncing breaks older
@@ -420,6 +427,7 @@ What keeps the mesh connected, and makes a failure visible:
 | Applying in any order: a link or withdrawal that arrives before its claim, two withdrawals of one item, a change applied twice | `test/temporal-claims.test.ts` |
 | Membership in any order: removal against a role change, two role changes, a removed admin's later changes, the creator, two members taking one name. Backdated changes: a removed member's write and new lane, two admins removing at once, a removed admin's backdated and later-dated removals of their remover, removal by an admin who is not the creator, a demotion, a member added back | `test/members.test.ts` |
 | Forged backdated changes from a removed member, sent to two machines in different orders, are refused by both, and again after a rebuild | `test/replica.test.ts` |
+| A link that fails on one side only is set up again within seconds, a member whose first hellos were ignored is linked once the log names them, a new offer is answered afresh, and a forged `gone` leaves a proven link alone | `test/relink.test.ts` |
 | A relay that stops answering, and one that keeps dropping | `test/nostr.test.ts` |
 | A member who is found but can't be connected to | `test/unreachable.test.ts` |
 | Who counts as online, the ranking, volunteers | `test/greeters.test.ts`, `test/presence.test.ts` |
