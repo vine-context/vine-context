@@ -34,6 +34,11 @@
 // one travels over proven links as {t:"secret"}, answered by {t:"secret_ok"}.
 // A machine also stays in the rooms of earlier secrets for a while, so a
 // member who was away when it changed can still be found and given the new one.
+//
+// Someone removed while they weren't linked is told when they turn up in one
+// of those rooms: they prove their key as a member does, are sent the removal
+// and nothing else, and the link is closed. An admin's machine that knows of
+// someone still to be told stays in the room for them, without saying hello.
 
 import { createHmac, randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "./rtc.js";
@@ -55,16 +60,21 @@ const BATCH = 400;
 const OUTDATED_MS = 10 * 60_000;
 /** Links to one member at a time: the one in use, and one being set up to replace it. */
 const LINKS_PER_KEY = 2;
+/** The least time between two tries at telling someone they were removed. */
+const TELL_AGAIN_MS = 60_000;
 /** The least time between two answers to one session's hellos. */
 const HELLO_REPLY_MS = 5000;
 /** How long a proven link has to answer when its other end is said to be gone. */
 const PROBE_MS = 3000;
 
+/** The room of an earlier secret. `quiet`: only listened in, for someone to be told they were removed; no hellos are sent there but in answer. */
+export type EarlierRoom = Link & { quiet?: boolean };
+
 export interface MeshOptions {
   /** The room of the group secret in use. */
   group: Link;
   /** Rooms of earlier secrets, still listened in for members who haven't got the new one. */
-  previous?: Link[];
+  previous?: EarlierRoom[];
   graphId: string;
   identity: Identity;
   signal: SignalFactory;
@@ -87,6 +97,14 @@ export interface MeshOptions {
   onSecret?(secret: unknown, from: string): void;
   /** A member says it holds the secret with this hash. */
   onSecretOk?(commit: unknown, from: string): void;
+  /** For someone removed who hasn't been told: the changes that tell them. They are let link for just that. */
+  farewell?(key: string): Change[] | undefined;
+  /** Someone removed has been sent their removal, and their machine answered after it. */
+  onTold?(key: string): void;
+  /** The removals known to have been heard by the one removed, by change id: passed to each member as they link. */
+  told?(): string[];
+  /** A member says these removals have been heard. */
+  onToldBy?(removals: string[]): void;
   /** A link was proven. `current`: it was set up in the room of the secret in use, so they hold that secret. */
   onLinked?(key: string, current: boolean): void;
   /**
@@ -110,6 +128,7 @@ export interface MeshOptions {
 
 interface Room {
   link: Link;
+  quiet: boolean;
   signaller: Signaller;
 }
 
@@ -136,6 +155,8 @@ interface PeerLink {
   failed?: boolean;
   /** Being dropped (its member was removed): told of the removal, then closed. Nothing else is sent. */
   leaving?: boolean;
+  /** Set up only to tell someone they were removed: nothing they send is taken. */
+  telling?: boolean;
   /** Sync frames that arrived before this side finished checking the link: handled once it has. */
   early: any[];
   /** This side's key exchange for the link. */
@@ -193,6 +214,8 @@ export class Mesh {
   private lastHelloReply = new Map<string, number>();
   /** Sessions whose hello came too soon after the last answer: answered when it is time. */
   private owedHellos = new Set<string>();
+  /** When each removed member was last tried to be told: a machine that can't take it in isn't told over and over. */
+  private toldAt = new Map<string, number>();
   private failures = new Map<string, { attempts: number; since: string }>();
 
   constructor(private o: MeshOptions) {
@@ -211,7 +234,7 @@ export class Mesh {
   /** Members this machine has a link to. */
   online(): LinkInfo[] {
     return [...this.links.values()]
-      .filter((l) => l.key)
+      .filter((l) => l.key && !l.telling)
       .map((l) => {
         const route = l.state === "active" ? routeOf(l.pc) : undefined;
         return { key: l.key!, fingerprint: fingerprint(l.key!), state: l.state, since: l.since, ...(route ? { route } : {}) };
@@ -227,18 +250,22 @@ export class Mesh {
    * Moves to another group secret's room, staying in the rooms of the earlier
    * ones given. Links already proven carry on.
    */
-  setGroup(current: Link, previous: Link[], announce = true): void {
+  setGroup(current: Link, previous: EarlierRoom[], announce = true): void {
     if (this.stopped) return;
     const same = (a: Link, b: Link) => a.room === b.room && a.secret.equals(b.secret);
-    const wanted = [current, ...previous.filter((p) => !same(p, current))];
-    const next = wanted.map((link) => this.rooms.find((r) => same(r.link, link)) ?? this.open(link));
+    const wanted: EarlierRoom[] = [current, ...previous.filter((p) => !same(p, current))];
+    const next = wanted.map((link) => {
+      const room = this.rooms.find((r) => same(r.link, link)) ?? this.open(link);
+      room.quiet = link.quiet ?? false;
+      return room;
+    });
     for (const r of this.rooms) if (!next.includes(r)) r.signaller.close();
     this.rooms = next;
     if (announce) this.hello();
   }
 
   private open(link: Link): Room {
-    const room: Room = { link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
+    const room: Room = { link, quiet: false, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
     return room;
   }
 
@@ -271,7 +298,7 @@ export class Mesh {
   }
 
   isOnline(key: string): boolean {
-    return [...this.links.values()].some((l) => l.key === key && l.state === "active");
+    return [...this.links.values()].some((l) => l.key === key && l.state === "active" && !l.telling);
   }
 
   /** Sends new changes to every linked member, except the one they came from. */
@@ -293,11 +320,33 @@ export class Mesh {
     for (const l of [...this.links.values()]) {
       if (l.key !== key) continue;
       if (l.state === "active" && farewell.length) {
-        if (!l.leaving) this.sendChanges(l, farewell);
-        l.leaving = true;
-        setTimeout(() => this.close(l, reason), 1000).unref();
+        if (!l.leaving) this.sayFarewell(l, farewell, reason);
       } else this.close(l, reason);
     }
+  }
+
+  /** Sends someone their removal and closes the link a second later. The ping's answer shows they had it: frames arrive in order. */
+  private sayFarewell(l: PeerLink, farewell: Change[], reason: string) {
+    this.sendChanges(l, farewell);
+    this.send(l, { t: "ping" });
+    l.leaving = true;
+    setTimeout(() => this.close(l, reason), 1000).unref();
+  }
+
+  /** Tells every linked member that these removals have been heard by the one removed. */
+  shareTold(removals: string[]): void {
+    for (const l of this.links.values()) if (l.state === "active" && !l.leaving) this.send(l, { t: "told", removals });
+  }
+
+  /** What to tell a removed member who turns up, unless it was just tried. */
+  private farewellFor(key: string): Change[] | undefined {
+    if (Date.now() - (this.toldAt.get(key) ?? 0) < TELL_AGAIN_MS) return undefined;
+    return this.o.farewell?.(key);
+  }
+
+  /** May this key set up a link: as a member, or to be told it was removed? */
+  private admits(key: string): boolean {
+    return this.o.isMember(key) || this.farewellFor(key) !== undefined;
   }
 
   stop(): void {
@@ -312,10 +361,10 @@ export class Mesh {
     this.o.log?.(m);
   }
 
-  /** Says hello in every room, or to one session in the room it was heard in. */
+  /** Says hello in every room but the quiet ones, or to one session in the room it was heard in. */
   private hello(to?: string, room?: Room) {
     if (this.stopped) return;
-    for (const r of room ? [room] : this.rooms) void r.signaller.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
+    for (const r of room ? [room] : this.rooms.filter((r) => !r.quiet)) void r.signaller.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
   }
 
   private keepalive(pingMs: number) {
@@ -379,7 +428,7 @@ export class Mesh {
     if (this.stopped || !m || typeof m.from !== "string" || m.from === this.me) return;
     if (m.to && m.to !== this.me) return;
     if (m.type === "hello") {
-      if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key) || this.isOutdated(m.key)) return;
+      if (typeof m.key !== "string" || m.key === this.myKey || !this.admits(m.key) || this.isOutdated(m.key)) return;
       // The same session, still linked or linking: nothing to do.
       const same = this.links.get(m.from);
       if (same && (same.state === "active" || Date.now() - same.lastHeard < 20_000)) return;
@@ -489,7 +538,7 @@ export class Mesh {
   }
 
   private async answer(m: any, room: Room) {
-    if (!this.o.isMember(m.key) || this.isOutdated(m.key)) return;
+    if (!this.admits(m.key) || this.isOutdated(m.key)) return;
     const offerId = typeof m.offer === "string" ? m.offer : undefined;
     const existing = this.links.get(m.from);
     if (existing && existing.offerId === offerId) {
@@ -552,6 +601,7 @@ export class Mesh {
   }
 
   private async handle(l: PeerLink, m: any) {
+    if (l.telling && m?.t !== "ping" && m?.t !== "pong") return;
     switch (m?.t) {
       case "hi": {
         if (typeof m.key !== "string" || typeof m.nonce !== "string") return this.close(l, "bad hello");
@@ -597,11 +647,20 @@ export class Mesh {
           return this.close(l, "key exchange failed");
         }
         if (!this.o.isMember(l.key) && m.joined) await this.o.receive([m.joined], l.key);
-        if (!this.o.isMember(l.key)) return this.close(l, "not a member");
+        const farewell = this.o.isMember(l.key) ? undefined : this.farewellFor(l.key);
+        if (!this.o.isMember(l.key) && !farewell) return this.close(l, "not a member");
         // The key they signed with must be one the graph holds for them. A member who hasn't registered one yet sends it once linked.
         const held = this.o.pqKeys(l.key);
         if (held.length && !held.includes(l.theirPq!)) return this.close(l, "not their post-quantum key");
         if (this.links.get(l.id) !== l) return;
+        if (farewell) {
+          l.telling = true;
+          l.state = "active";
+          l.early = [];
+          this.toldAt.set(l.key, Date.now());
+          this.log(`telling ${fingerprint(l.key)} they were removed`);
+          return this.sayFarewell(l, farewell, "told they were removed");
+        }
         l.state = "active";
         this.failures.delete(l.key);
         this.outdated.delete(l.key);
@@ -612,12 +671,15 @@ export class Mesh {
         this.o.onLinked?.(l.key, l.room === this.rooms[0]);
         this.send(l, { t: "have", have: this.o.have() });
         this.giveSecret(l);
+        const told = this.o.told?.() ?? [];
+        if (told.length) this.send(l, { t: "told", removals: told });
         // The other side may have checked us first and already sent its sync frames.
         for (const f of l.early.splice(0)) await this.handle(l, f);
         return;
       }
       case "have": {
         if (l.state !== "active") return void l.early.push(m);
+        if (l.leaving) return;
         const missing = this.o.missing(m.have && typeof m.have === "object" ? m.have : {});
         if (missing.length) this.log(`catching ${fingerprint(l.key!)} up: ${missing.length} change(s)`);
         this.sendChanges(l, missing);
@@ -641,6 +703,11 @@ export class Mesh {
       case "ping":
         return this.send(l, { t: "pong" });
       case "pong":
+        if (l.leaving) this.o.onTold?.(l.key!);
+        return;
+      case "told":
+        if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
+        if (!l.leaving && Array.isArray(m.removals)) this.o.onToldBy?.(m.removals.filter((id: unknown) => typeof id === "string" && id.length <= 64).slice(0, 100));
         return;
     }
   }
@@ -694,7 +761,7 @@ export class Mesh {
    * way, not the relays.
    */
   private noteFailure(l: PeerLink) {
-    if (!l.key || l.state !== "connecting" || this.stopped || this.links.get(l.id) !== l) return;
+    if (!l.key || !this.o.isMember(l.key) || l.state !== "connecting" || this.stopped || this.links.get(l.id) !== l) return;
     if (l.initiator && !l.answer) return; // the answer never came: a relay problem, not a network one
     const f = this.failures.get(l.key) ?? { attempts: 0, since: new Date().toISOString() };
     l.failed = true;

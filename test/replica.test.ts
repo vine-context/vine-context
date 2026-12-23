@@ -462,6 +462,77 @@ describe("replicated graphs", () => {
     carol.stop();
   });
 
+  const toldRemoved = (m: Member) => () => m.events.some((e) => e.event === "removed");
+
+  it("tells someone removed while they were offline when they come back, and nothing else that happened since", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(alice)).links.filter((l: Row) => l.state === "active").length === 2);
+    const first = secretOf(alice);
+
+    bob.stop();
+    await alice.local.request("remove", { name: "bob" });
+    await alice.call("add_claim", { text: "Written after bob was removed" });
+    // Carol, who is no admin, leaves the earlier room. Alice stays for bob, but says nothing there.
+    await waitFor(settled(carol, 1));
+    await waitFor(() => readGroup(alice.dataDir, alice.graph)!.previous?.every((p) => p.quiet) === true);
+    expect((await status(alice)).secret).toEqual({ changes: 1, in_use: true, earlier_rooms: 1 });
+    expect(await overhear(alice, first, false)).toBe(0);
+    const dave = await join(alice, "dave", {}, quick);
+    // Alice still knows bob is to be told after a restart.
+    await alice.restart();
+
+    const before = (await alice.local.request<Row>("sync")).changes;
+    await bob.restart();
+    await waitFor(toldRemoved(bob));
+    await expect(bob.call("add_claim", { text: "Bob after removal" })).rejects.toThrow(/removed/);
+    const info = await bob.local.request<Row>("info");
+    expect(info.people.find((p: Row) => p.name === "bob").removed_at).toBeTruthy();
+    expect(info.people.map((p: Row) => p.name)).not.toContain("dave");
+    expect(await texts(bob)).not.toContain("Written after bob was removed");
+    expect(secretOf(bob)).toBe(first);
+    expect((await alice.local.request<Row>("sync")).changes).toBe(before);
+    // Bob has heard, so alice leaves the earlier room, and bob isn't shown as linked.
+    await waitFor(settled(alice, 1));
+    expect((await status(alice)).people.find((p: Row) => p.name === "bob").online).toBe(false);
+    dave.stop();
+    carol.stop();
+  });
+
+  it("tells someone removed by a member who became an admin while they were away, and the other admins stop waiting", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(bob)).people.length === 3);
+    bob.stop();
+    await alice.local.request("set_role", { name: "carol", role: "admin" });
+    await waitFor(async () => (await carol.local.request<Row>("info")).you.role === "admin");
+    await carol.local.request("remove", { name: "bob" });
+    await waitFor(async () => (await status(alice)).secret.changes === 1 && (await status(alice)).secret.in_use);
+    await bob.restart();
+    await waitFor(toldRemoved(bob));
+    await waitFor(settled(alice, 1));
+    await waitFor(settled(carol, 1));
+  });
+
+  it("tells someone who was linked but silent when they were removed, once they are back", async () => {
+    const timing: Partial<HostOptions> = { meshTiming: { pingMs: 100, helloMs: 300 } };
+    const alice = await member("alice", `team${++n}`, tempDir(), timing);
+    const quiet = silencer();
+    const bob = await join(alice, "bob", {}, { ...timing, signal: quiet.signal });
+    await waitFor(async () => (await status(alice)).links.some((l: Row) => l.state === "active"));
+    // Asleep: alice still counts bob as linked, and sends the removal to nobody.
+    quiet.silence(bob.host);
+    (bob.host as unknown as { mesh: { onFrame: unknown } }).mesh.onFrame = () => undefined;
+    await alice.local.request("remove", { name: "bob" });
+    await sleep(1500);
+    expect(toldRemoved(bob)()).toBe(false);
+    delete (bob.host as unknown as { mesh: { onFrame?: unknown } }).mesh.onFrame;
+    quiet.wake();
+    await waitFor(toldRemoved(bob));
+  });
+
   it("ends on one secret when two admins remove different people while apart", async () => {
     const alice = await member("alice", `team${++n}`, tempDir(), quick);
     const bob = await join(alice, "bob", { role: "admin" }, quick);
