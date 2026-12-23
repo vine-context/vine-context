@@ -40,5 +40,6 @@ It stops, and says why, if the version is already tagged, isn't newer than npm's
 
 - **They have their own version,** the one pinned in `optionalDependencies`. `npm version` leaves it alone; `npm run pack:embedder` stamps the package with it.
 - **To release a new embedder,** change the five pins and run `npm install`, in a pull request. The next release builds and publishes the packages npm lacks, before `vine-context`, and tags the commit `embedder-v1.2.3`.
+- **Afterwards, merge the lock file.** npm lacked the new packages when the pins moved, so `package-lock.json` can't name them until the release has published them. The release pushes a branch that adds them, `release/lock-embedder-1.2.3`, and its summary links to the pull request to open. Merge it first: `npm ci` fails until then.
 - **`npm run versions:check` also fails** if what the embedder is built from (`native/embedder`, `scripts/build-embedder.mjs`, `scripts/pack-embedder.mjs`) changed since that tag while a pin keeps its version.
 - **In a release,** a package npm already has only gets a warning. In a dry run it fails.
