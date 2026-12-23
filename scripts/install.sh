@@ -12,6 +12,10 @@
 # ~/.local/bin/vine to it, and then runs `vine setup`. Running it again
 # replaces the installed bundle with the one it downloads.
 #
+# Vine keeps its data (contexts, and this machine's identity) in that same
+# folder by default, beside the bundle. So the installer only ever replaces the
+# bundle's own entries (VERSION, app, bin, runtime), never the folder.
+#
 # Settings (environment variables):
 #   VINE_VERSION    install this release (e.g. 0.2.3) instead of the latest
 #   VINE_BUNDLE     install this local .tar.gz instead of downloading; its
@@ -81,9 +85,15 @@ else
   say "No .sha256 beside $archive: installing it unchecked."
 fi
 
-# Only ever replace a folder this script made.
-if [ -e "$home" ] && [ ! -f "$home/VERSION" ]; then
-  fail "$home exists and isn't a vine bundle. Move it away, or set VINE_HOME to another place."
+# Only ever replace a bundle. A folder that has none may hold vine's data, from
+# a vine that npm installed: the bundle goes in beside it.
+if [ ! -f "$home/VERSION" ]; then
+  if [ -e "$home" ] && [ ! -d "$home" ]; then fail "$home is not a folder. Move it away, or set VINE_HOME to another place."; fi
+  for part in app bin runtime; do
+    if [ -e "$home/$part" ]; then
+      fail "$home/$part exists and isn't part of a vine bundle. Move it away, or set VINE_HOME to another place."
+    fi
+  done
 fi
 # Only ever replace a `vine` that is a link into that folder.
 link="$bin_dir/vine"
@@ -105,13 +115,23 @@ tar -xzf "$archive" -C "$staged"
 [ -x "$staged/vine-context/bin/vine" ] || fail "the bundle has no vine-context/bin/vine. Nothing was installed."
 "$staged/vine-context/bin/vine" --version >/dev/null || fail "the bundled vine doesn't run on this machine. Nothing was installed."
 
-if [ -e "$home" ]; then
-  mv "$home" "$staged/previous"
-fi
-if ! mv "$staged/vine-context" "$home"; then
-  if [ -e "$staged/previous" ]; then mv "$staged/previous" "$home"; fi
-  fail "couldn't put the bundle at $home. The earlier one is back in place."
-fi
+# Swap the bundle's entries one at a time, and leave everything else in $home
+# alone: it is the person's data. VERSION goes last, so an install that is cut
+# short is still known as a bundle, and running this again repairs it.
+mkdir -p "$home" "$staged/previous"
+restore() {
+  for part in app bin runtime VERSION; do
+    if [ -e "$staged/previous/$part" ]; then
+      rm -rf "${home:?}/$part"
+      mv "$staged/previous/$part" "$home/$part"
+    fi
+  done
+  fail "couldn't put the bundle in $home. The earlier one is back in place."
+}
+for part in app bin runtime VERSION; do
+  if [ -e "$home/$part" ]; then mv "$home/$part" "$staged/previous/$part" || restore; fi
+  mv "$staged/vine-context/$part" "$home/$part" || restore
+done
 rm -rf "$staged"
 staged=
 ln -sf "$home/bin/vine" "$link"
