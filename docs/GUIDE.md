@@ -206,7 +206,7 @@ The key's secret is kept only in the macOS Keychain, or the Linux secret service
 **Commands.**
 
 - `vine turn set --provider cloudflare` sets up Cloudflare Realtime TURN with a key on your account (`--key-id ID` to paste a key you made, or `--account ID` to have Vine create one with an API token). `vine turn show` names the provider and says until when the current credentials are valid.
-- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached. On a network that blocks UDP, use `--tls` (port 443 if the server offers it, as Cloudflare's does), which looks like ordinary web traffic. A UDP setting also tries TCP when UDP gets no answer, but more slowly. Before 0.5.0, `--tcp` and `--tls` were accepted but did nothing (only UDP was used); a setting made then starts working after the upgrade, with nothing to set again.
+- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached. On a network that blocks UDP, use `--tls` (port 443 if the server offers it, as Cloudflare's does), which looks like ordinary web traffic. A UDP setting is tried over TCP at the same time, on the same port. Before 0.5.0, `--tcp` and `--tls` were accepted but did nothing (only UDP was used); a setting made then starts working after the upgrade, with nothing to set again.
 - `vine turn show`, `vine turn test` and `vine turn clear` show, check and remove it; `vine doctor` checks it too.
 - It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the contexts panel’s *Settings* tab (under *Connection*) say which links are direct and which are relayed.
 - An agent can set the server and username (`turn_server`) but never takes the password: it's read from `VINE_TURN_PASSWORD`, or you run `vine turn set` yourself.
@@ -260,7 +260,7 @@ Each code is for one person's machine.
 | "No answer. The person who invited you isn't online" | The inviter's machine is off, asleep or has no agent running; or the code expired (24 hours by default) or was cancelled; or one of you is on a network that blocks direct connections | Ask them to open their agent and check `vine status --context NAME`. Run `vine doctor` on both machines. If the network is the cause, try from another network, or from the [browser app](https://app.vine-context.org/). |
 | The code was already used | Join codes are single-use | Ask for a new code. If you didn't use it, tell the sender it may have leaked. |
 | `vine doctor` says "this network will likely need TURN" | UDP is blocked, or the network uses a strict (symmetric) NAT | See [Do I need a TURN server?](#do-i-need-a-turn-server) |
-| Both of you are on the same machine (testing) | Unreachable STUN servers can slow or block local joins | Set `VINE_ICE=` (empty), stop the host (`vine host stop --context NAME`), and try again. |
+| Both of you are on the same machine (testing) | Unreachable STUN servers make a join about 3 seconds slower | Set `VINE_ICE=` (empty), stop the host (`vine host stop --context NAME`), and try again. |
 
 ## A chat's contexts
 
@@ -380,7 +380,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry (or GitHub, after the installer) whether a newer release is out | Off: it asks once a day, and tells your agent when one is |
 | `VINE_HOOKS` | `quiet`: no reminder beside each prompt (the session briefing and others' news stay) · `off`: the hooks say nothing | On |
 | `VINE_HOLD_MS` | How long a write waits on this machine, so Undo can remove it, before it is sent | `10000` (10 seconds) |
-| `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Four public relays |
+| `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Five public relays |
 | `VINE_ICE` | STUN and TURN servers, comma-separated; replaces the defaults and the `vine turn` setting | Google's and Cloudflare's STUN |
 | `VINE_TURN_PASSWORD` | The TURN server's password, when it was saved with `--store env` | None |
 | `VINE_CLOUDFLARE_TURN_SECRET` | The Cloudflare TURN key's secret, when it was saved with `--store env` | None |

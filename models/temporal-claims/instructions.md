@@ -35,6 +35,10 @@ data about other people.
    it.
 5. If it answers an open question, use `answers`.
 
+If `add_claim` returns `repeats`, the claim was recorded, but it says the same
+as the current claims listed there, or nearly. Follow its `note`: link the two,
+or withdraw the new one if it adds nothing.
+
 Tell the person what you recorded, with the ids, in one short line.
 
 ## Threads and answers
