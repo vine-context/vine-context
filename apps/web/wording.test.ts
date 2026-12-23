@@ -2,12 +2,16 @@
 // so a reworded one fails here instead of reaching a browser unchanged.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { updateCommand } from "../../src/core/install-kind.js";
 import { unreachableAdvice } from "../../src/p2p/advice.js";
 import { aboutRelay, forBrowser } from "./platform/wording.js";
 
 const joinSource = readFileSync(new URL("../../src/p2p/join.ts", import.meta.url), "utf8");
 /** Every message in join.ts that tells the person to run `vine turn set`. */
 const joinMessages = [...joinSource.matchAll(/"([^"\n]*`vine turn set`[^"\n]*)"/g)].map((m) => m[1]!);
+
+/** Every other message in join.ts that names a command, with the update command filled in as vine does. */
+const otherCommands = [...joinSource.matchAll(/(["`])((?:(?!\1)[^\n])*(?:`vine doctor`|\$\{updateCommand\(\)\})(?:(?!\1)[^\n])*)\1/g)].map((m) => m[2]!.replace("${updateCommand()}", updateCommand()));
 
 describe("forBrowser", () => {
   it("finds the join messages that name the terminal command", () => {
@@ -21,6 +25,13 @@ describe("forBrowser", () => {
       expect(said).toMatch(/Settings, then Connection/);
       expect(aboutRelay(said)).toBe(true);
     }
+  });
+
+  it("leaves no terminal command in a join nobody answered or that needs an update", () => {
+    expect(otherCommands).toHaveLength(2);
+    for (const m of otherCommands) expect(forBrowser(m)).not.toMatch(/`|npm |npx |curl |irm /);
+    expect(forBrowser(otherCommands.find((m) => m.includes("vine doctor"))!)).toMatch(/Settings, under Connection/);
+    expect(forBrowser(otherCommands.find((m) => m.includes("newer vine"))!)).toMatch(/Reload this page/);
   });
 
   it("leaves no terminal command in the advice about a member who can't be reached", () => {
