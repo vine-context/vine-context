@@ -13,3 +13,6 @@ plugin/.claude-plugin/types/
 plugin/tsconfig.json
 apps/web/dist-test/
 apps/web/dist-site/
+
+# Relate marks a store open for writing with this; the .cypherlite.lock files are part of the store
+.cypherlite.writer

@@ -198,6 +198,17 @@ describe("vine setup", () => {
     expect(other.indexOf("mcpServers")).toBeLessThan(other.indexOf("What to do next"));
   });
 
+  it("gives other agents the vine it just installed, not npx", async () => {
+    const f = fake({ onPath: {}, autostart: true });
+    const run = f.deps.run;
+    f.deps.run = (cmd, args) => {
+      if (cmd === "npm") f.deps.which = (c) => ({ vine: "/usr/local/bin/vine" })[c];
+      return run(cmd, args);
+    };
+    await f.run({ agents: "none" });
+    expect(f.said.join("\n")).toContain('"command": "/usr/local/bin/vine"');
+  });
+
   it("a dry run runs nothing and saves nothing, but lists what it would run", async () => {
     const f = fake({ onPath: { claude: "/bin/claude", codex: "/bin/codex" }, needsTurn: true });
     const r = await f.run({ dryRun: true });
@@ -262,6 +273,36 @@ describe("vine setup", () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
     const r = await f.run({ agents: "none" });
     expect(step(r.steps, "vine")).toMatchObject({ status: "warn", detail: expect.stringContaining("an older vine comes first on your PATH (/bin/vine, 0.1.0)") });
+  });
+
+  it("upgrades vine with npm behind an older one: other agents' settings name the new vine by its full path", async () => {
+    const f = fake({ onPath: { vine: "/home/box/.local/bin/vine" }, vineVersion: "0.1.0", autostart: true });
+    const query = f.deps.query;
+    f.deps.query = (cmd, args) => {
+      const k = `${cmd} ${args.join(" ")}`;
+      if (k === "npm prefix -g") return { status: 0, stdout: "/usr/local\n" };
+      if (k === "/usr/local/bin/vine --version") return { status: 0, stdout: "0.2.0\n" };
+      return query(cmd, args);
+    };
+    await f.run({ agents: "none" });
+    const said = f.said.join("\n");
+    expect(said).toContain('"command": "/usr/local/bin/vine", "args": ["mcp"]');
+    expect(said).not.toContain('"command": "/home/box/.local/bin/vine"');
+  });
+
+  it("behind an older vine it can't get past: other agents' settings say they start the old one", async () => {
+    const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
+    await f.run({ agents: "none" });
+    expect(f.said.join("\n")).toMatch(/older vine comes first on your PATH \(\/bin\/vine, 0\.1\.0\): until it's removed, these settings start that one/);
+  });
+
+  it("from the installer's bundle behind an older vine: other agents' settings name the bundle's vine", async () => {
+    const f = fake({ onPath: { vine: "/usr/local/bin/vine" }, vineVersion: "0.1.0" });
+    f.deps.bundle = "/home/sam/.local/share/vine-context";
+    const query = f.deps.query;
+    f.deps.query = (cmd, args) => (cmd === "/home/sam/.local/share/vine-context/bin/vine" ? { status: 0, stdout: "0.2.0" } : query(cmd, args));
+    await f.run({ agents: "none" });
+    expect(f.said.join("\n")).toContain('"command": "/home/sam/.local/share/vine-context/bin/vine"');
   });
 
   it("upgrades an older vine", async () => {

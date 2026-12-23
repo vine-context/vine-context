@@ -30,10 +30,10 @@ On Windows x64, in PowerShell:
 irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
 ```
 
-Or anywhere with Node 20 or later:
+Or anywhere with Node 20 or later (`@latest`, because npx otherwise runs an older vine-context already installed on the machine):
 
 ```bash
-npx vine-context setup
+npx vine-context@latest setup
 ```
 
 All of them run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
@@ -362,6 +362,7 @@ permissions:
 
 | Document | What it covers |
 |---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, notes files and what a pull request needs |
 | [docs/GUIDE.md](docs/GUIDE.md) | Day-to-day use: the plugin, sharing, join codes, a chat's contexts, question threads, undo, staying in sync |
 | [docs/RELATE.md](docs/RELATE.md) | The graph model, each Relate feature and where it is used, and queries to run on the example store |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
