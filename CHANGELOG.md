@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.4 (2026-12-23)
+
+### A machine that pauses keeps its links
+
+A machine that paused for longer than a link may be silent took its own pause for the other side's silence, and dropped links that were fine. It now asks once more before it lets a link go.
+
+### Someone removed while offline is told when they come back
+
+Removing someone from a context while their machine was offline left them with no word of it: Vine just stopped syncing. Now an admin's machine tells theirs when it comes back, within 30 days, and sends nothing else that happened since. Only the admin's machine needs this version.
+
 ## 0.5.3 (2026-12-23)
 
 ### `vine example` leaves out Relate's writer markers
