@@ -20,6 +20,7 @@
 #   VINE_HOME       where the bundle goes   (default %LOCALAPPDATA%\vine-context)
 #   VINE_NO_PATH    set to 1 to leave your PATH alone
 #   VINE_NO_SETUP   set to 1 to skip `vine setup`
+#   NO_COLOR        set to anything for no colour
 #
 # To remove it: delete the folder, and take its bin folder out of your user
 # PATH (Settings, "Edit environment variables for your account").
@@ -36,6 +37,54 @@ function Install-VineContext {
 
   $repo = 'vine-context/vine-context'
   $say = { param($text) Write-Host $text }
+
+  # How it looks: in a console, each step is one line that moves while it works
+  # and ends in a mark. Anywhere else (redirected, CI), only whole lines. This
+  # file stays plain ASCII: Windows PowerShell 5.1 may read it as Latin-1.
+  $live = -not $env:CI
+  try { if ([Console]::IsOutputRedirected) { $live = $false } } catch { $live = $false }
+  $symbols = [bool]$env:WT_SESSION
+  $tick = if ($symbols) { [string][char]0x2713 } else { 'ok' }
+  $full = if ($symbols) { [string][char]0x2588 } else { '#' }
+  $empty = if ($symbols) { [string][char]0x2591 } else { '-' }
+  $green = { param($text) if ($env:NO_COLOR) { Write-Host -NoNewline $text } else { Write-Host -NoNewline -ForegroundColor Green $text } }
+  $over = { if ($live) { Write-Host -NoNewline ("`r" + (' ' * 60) + "`r") } }
+  $doing = { param($text) if ($live) { & $over; Write-Host -NoNewline "  $text..." } else { Write-Host "...   $text" } }
+  $ok = { param($text) if ($live) { & $over; & $green "  $tick"; Write-Host "  $text" } else { Write-Host "ok    $text" } }
+  # Downloads a file with a bar. Read by hand, because Invoke-WebRequest's own
+  # bar slows the download in Windows PowerShell 5.1.
+  $download = {
+    param($url, $file)
+    $request = [Net.WebRequest]::Create($url)
+    $request.UserAgent = 'vine-context-installer'
+    $response = $request.GetResponse()
+    $in = $null; $out = $null
+    try {
+      $total = $response.ContentLength
+      $in = $response.GetResponseStream()
+      $out = [IO.File]::Create($file)
+      $buffer = New-Object byte[] 262144
+      $have = 0L
+      $clock = [Diagnostics.Stopwatch]::StartNew()
+      $drawn = -1000L
+      while (($n = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        $out.Write($buffer, 0, $n)
+        $have += $n
+        if ($live -and $total -gt 1MB -and ($clock.ElapsedMilliseconds - $drawn) -ge 150) {
+          $drawn = $clock.ElapsedMilliseconds
+          $done = [int][Math]::Floor($have * 20 / $total)
+          Write-Host -NoNewline "`r  Downloading "
+          & $green (($full * $done) + ($empty * (20 - $done)))
+          Write-Host -NoNewline (' {0} of {1} MB ' -f [Math]::Floor($have / 1MB), [Math]::Floor($total / 1MB))
+        }
+      }
+      if ($total -gt 0 -and $have -ne $total) { throw "the connection closed after $have of $total bytes" }
+    } finally {
+      if ($out) { $out.Dispose() }
+      if ($in) { $in.Dispose() }
+      $response.Dispose()
+    }
+  }
   $npxHint = 'With Node 20 or later: npx vine-context setup'
 
   # A 32-bit PowerShell on 64-bit Windows reports x86, and the real one here.
@@ -62,16 +111,18 @@ function Install-VineContext {
       if (Test-Path -LiteralPath "$archive.sha256" -PathType Leaf) { Copy-Item -LiteralPath "$archive.sha256" -Destination $sumFile }
     } else {
       $base = if ($env:VINE_VERSION) { "https://github.com/$repo/releases/download/v$($env:VINE_VERSION)" } else { "https://github.com/$repo/releases/latest/download" }
-      & $say "Downloading $base/$name"
       $archive = Join-Path $work $name
-      try { Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $archive } catch { throw "install: couldn't download $base/$name ($($_.Exception.Message))" }
+      & $doing 'Downloading'
+      try { & $download "$base/$name" $archive } catch { & $over; throw "install: couldn't download $base/$name ($($_.Exception.GetBaseException().Message))" }
       try { Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256" -OutFile $sumFile } catch { throw "install: couldn't download $base/$name.sha256 ($($_.Exception.Message))" }
+      & $ok ("Downloaded Vine ({0} MB)" -f [Math]::Floor((Get-Item -LiteralPath $archive).Length / 1MB))
     }
 
     if (Test-Path -LiteralPath $sumFile) {
       $expected = ((Get-Content -LiteralPath $sumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
       $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
       if ($expected -ne $actual) { throw "install: the bundle's sha256 is $actual, and $expected was expected. Nothing was installed." }
+      & $ok 'Checked the download'
     } else {
       & $say "No .sha256 beside $archive`: installing it unchecked."
     }
@@ -87,9 +138,11 @@ function Install-VineContext {
     $staged = "$home_.new.$PID"
     if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Recurse -Force }
     New-Item -ItemType Directory -Path $staged | Out-Null
+    & $doing 'Unpacking'
     # .NET's own unzip: far quicker than Expand-Archive in Windows PowerShell 5.1.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $staged)
+    & $over
     $newCmd = Join-Path $staged 'vine-context\bin\vine.cmd'
     if (-not (Test-Path -LiteralPath $newCmd -PathType Leaf)) { throw 'install: the bundle has no vine-context\bin\vine.cmd. Nothing was installed.' }
     $null = & $newCmd --version
@@ -107,7 +160,7 @@ function Install-VineContext {
       foreach ($delay in $delays + @($null)) {
         try { [IO.Directory]::Move($from, $to); return } catch {
           if ($null -eq $delay) { throw }
-          if (-not $waited -and $delay -ge 1000) { & $say "Waiting for Windows to let go of $from ..."; $waited = $true }
+          if (-not $waited -and $delay -ge 1000) { & $over; & $say "Waiting for Windows to let go of $from ..."; $waited = $true }
           Start-Sleep -Milliseconds $delay
         }
       }
@@ -128,12 +181,14 @@ function Install-VineContext {
     Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
     $staged = $null
     $version = (Get-Content -LiteralPath (Join-Path $home_ 'VERSION') -Raw).Trim()
-    & $say "Installed vine $version in $home_"
+    & $ok "Installed vine $version ($home_)"
   } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     if ($staged) { Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue }
   }
 
+  # What is left for the person to do, said last.
+  $left = $null
   $same = { param($a, $b) $a.TrimEnd('\') -ieq $b.TrimEnd('\') }
   if ($env:VINE_NO_PATH -eq '1') {
     & $say "Your PATH is left alone (VINE_NO_PATH). vine is $bin\vine.cmd"
@@ -149,7 +204,8 @@ function Install-VineContext {
       # Tells Explorer, and so the terminals opened from now on, that the environment changed.
       [Environment]::SetEnvironmentVariable('VINE_INSTALL_REFRESH', '1', 'User')
       [Environment]::SetEnvironmentVariable('VINE_INSTALL_REFRESH', $null, 'User')
-      & $say "Added $bin to your user PATH. Terminals opened from now on find vine; ones already open don't."
+      & $ok 'Added vine to your PATH'
+      $left = 'Open a new terminal, so it finds vine.'
     }
     # What a new terminal will run as `vine`: the system PATH comes first, then the user's.
     $fresh = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
@@ -160,21 +216,21 @@ function Install-VineContext {
       if ($hit) { $first = $hit; break }
     }
     if ($first -and -not (& $same (Split-Path -Parent $first) $bin)) {
-      & $say ''
-      & $say "Another vine comes first on your PATH: $first"
-      & $say 'Remove that one (npm uninstall -g vine-context, if npm installed it), or it will keep being the one that runs.'
+      $left = "Another vine comes first on your PATH: $first`nRemove that one (npm uninstall -g vine-context, if npm installed it), or it will keep being the one that runs."
     }
   }
   # This session finds it now, whatever the PATH says.
   if (-not (@($env:Path -split ';') | Where-Object { & $same $_ $bin })) { $env:Path = "$bin;$env:Path" }
 
   if ($env:VINE_NO_SETUP -eq '1') {
+    if ($left) { & $say ''; & $say $left }
     & $say ''
     & $say 'Next: vine setup'
     return
   }
   & $say ''
   & (Join-Path $bin 'vine.cmd') setup
+  if ($left) { & $say $left }
 }
 
 try { Install-VineContext } finally { Remove-Item -Path Function:\Install-VineContext -ErrorAction SilentlyContinue }

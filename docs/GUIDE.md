@@ -40,7 +40,7 @@ The installer is [`scripts/install.sh`](../scripts/install.sh) on macOS and Linu
 | `VINE_BUNDLE` | Installs this local `.tar.gz` (`.zip` on Windows) instead of downloading. Its `.sha256` is checked when it lies beside it. |
 | `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`, or `%LOCALAPPDATA%\vine-context` on Windows. |
 | `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. Not on Windows, where the bundle's own `bin` folder goes on the PATH. |
-| `VINE_NO_PATH` | Windows only: set to `1` to leave your user PATH alone. |
+| `VINE_NO_PATH` | Set to `1` to leave your PATH alone. Otherwise the installer adds it to your user PATH on Windows, and on macOS and Linux offers to add a line to the profile your shell reads (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or fish's `config.fish`). |
 | `VINE_NO_SETUP` | Set to `1` to skip `vine setup`. |
 
 In PowerShell, set one before the installer runs, for example `$env:VINE_VERSION = '0.2.4'`.
