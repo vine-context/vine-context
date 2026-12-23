@@ -28,6 +28,9 @@ describe("vine cli", () => {
       const r = vine("example", to);
       expect(r.status).toBe(0);
       expect(existsSync(join(to, "manifest.json"))).toBe(true);
+      expect(existsSync(join(to, ".cypherlite.writer"))).toBe(false);
+      expect(existsSync(join(to, "wal", ".cypherlite.writer"))).toBe(false);
+      expect(existsSync(join(to, "wal", ".cypherlite.lock"))).toBe(true);
       const again = vine("example", to);
       expect(again.status).toBe(1);
       expect(again.stderr).toContain("already exists");

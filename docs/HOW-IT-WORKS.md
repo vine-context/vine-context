@@ -57,7 +57,7 @@ Agent sessions come and go. Each one starts `vine mcp`, which reaches the host o
 When an agent calls a write tool such as `add_claim`:
 
 1. The change is checked against the local copy.
-2. It is applied at once, so the agent sees it.
+2. It is applied at once, so the agent sees it. A claim that repeats a current one is still recorded, and the result names the one it repeats.
 3. It is held for 10 seconds. *Undo* in that time removes it without trace.
 4. It is numbered, signed with the author's two keys (Ed25519 and ML-DSA-87), and sent.
 

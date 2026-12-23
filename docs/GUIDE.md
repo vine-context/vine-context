@@ -125,7 +125,7 @@ codex plugin add vine-context@vine-context
 
 #### Other MCP agents
 
-Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
+Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup --agent none` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
 
 Agents with a command for it:
 
@@ -206,7 +206,7 @@ The key's secret is kept only in the macOS Keychain, or the Linux secret service
 **Commands.**
 
 - `vine turn set --provider cloudflare` sets up Cloudflare Realtime TURN with a key on your account (`--key-id ID` to paste a key you made, or `--account ID` to have Vine create one with an API token). `vine turn show` names the provider and says until when the current credentials are valid.
-- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached. On a network that blocks UDP, use `--tls` (port 443 if the server offers it, as Cloudflare's does), which looks like ordinary web traffic. A UDP setting also tries TCP when UDP gets no answer, but more slowly. Before 0.5.0, `--tcp` and `--tls` were accepted but did nothing (only UDP was used); a setting made then starts working after the upgrade, with nothing to set again.
+- `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached. On a network that blocks UDP, use `--tls` (port 443 if the server offers it, as Cloudflare's does), which looks like ordinary web traffic. A UDP setting is tried over TCP at the same time, on the same port. Before 0.5.0, `--tcp` and `--tls` were accepted but did nothing (only UDP was used); a setting made then starts working after the upgrade, with nothing to set again.
 - `vine turn show`, `vine turn test` and `vine turn clear` show, check and remove it; `vine doctor` checks it too.
 - It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the contexts panel’s *Settings* tab (under *Connection*) say which links are direct and which are relayed.
 - An agent can set the server and username (`turn_server`) but never takes the password: it's read from `VINE_TURN_PASSWORD`, or you run `vine turn set` yourself.
@@ -260,7 +260,7 @@ Each code is for one person's machine.
 | "No answer. The person who invited you isn't online" | The inviter's machine is off, asleep or has no agent running; or the code expired (24 hours by default) or was cancelled; or one of you is on a network that blocks direct connections | Ask them to open their agent and check `vine status --context NAME`. Run `vine doctor` on both machines. If the network is the cause, try from another network, or from the [browser app](https://app.vine-context.org/). |
 | The code was already used | Join codes are single-use | Ask for a new code. If you didn't use it, tell the sender it may have leaked. |
 | `vine doctor` says "this network will likely need TURN" | UDP is blocked, or the network uses a strict (symmetric) NAT | See [Do I need a TURN server?](#do-i-need-a-turn-server) |
-| Both of you are on the same machine (testing) | Unreachable STUN servers can slow or block local joins | Set `VINE_ICE=` (empty), stop the host (`vine host stop --context NAME`), and try again. |
+| Both of you are on the same machine (testing) | Unreachable STUN servers make a join about 3 seconds slower | Set `VINE_ICE=` (empty), stop the host (`vine host stop --context NAME`), and try again. |
 
 ## A chat's contexts
 
@@ -337,7 +337,7 @@ The panel never writes a claim or question itself: your agent does, from what yo
 
 | Command | What it does |
 |---|---|
-| `vine setup` | Set the machine up, or repair it ([install](#install)); `npx vine-context setup` before `vine` is installed |
+| `vine setup` | Set the machine up, or repair it ([install](#install)); `npx vine-context@latest setup` before `vine` is installed |
 | `vine demo` | Four members in one process replay the example, syncing peer to peer; `--join` lets your agent join as a fifth |
 | `vine example [DIR]` | Copy the example Relate store to a folder, to open with Relate's own CLI |
 | `vine mcp` | Run the MCP server (your agent starts this) |
@@ -363,7 +363,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 
 | Command | Options |
 |---|---|
-| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found) · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
+| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found); `none` also prints the settings for other agents · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
 | `vine demo` | `--pace SECONDS` between steps (default 3; `0` plays it all at once) · `--join` meets through the public Nostr relays and prints a join code for your own agent · `--port N` for the browser page · `--no-open` doesn't open the browser · `--verbose` |
 
 **Environment variables**

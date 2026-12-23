@@ -28,6 +28,7 @@ import { Graph, ToolError, type ApplyContext, type Caller } from "../core/graph.
 import { PQ_SIGNATURE, defaultName, fingerprint, loadIdentity, NAME_RE, type Identity } from "../core/identity.js";
 import { ChangeLog } from "../core/log.js";
 import { cleanDescription, Members, type Member } from "../core/members.js";
+import { repeatNote, type Repeat } from "../core/repeats.js";
 import { autoShare } from "../core/paths.js";
 import { InviteDesk, type Admission, type Newcomer } from "../p2p/invites.js";
 import { b64u, formatCode, unb64u, type Link } from "../p2p/link.js";
@@ -562,8 +563,20 @@ export class Host {
       this.scheduleRelease();
       this.broadcastLocal({ t: "evt", event: "changed", data: { count: 1, from: null } });
       const result = r.status === "applied" ? r.result : { waiting_for: r.waiting };
-      return { ...result, change: change.id, shared_at: new Date(until).toISOString() };
+      const repeats = r.status === "applied" && p.kind === "claim" ? await this.repeats(String(p.body.node)) : {};
+      return { ...result, ...repeats, change: change.id, shared_at: new Date(until).toISOString() };
     });
+  }
+
+  /** The current claims a new one repeats, and what to do about it. The claim is recorded by now, so a failed check says nothing. */
+  private async repeats(id: string): Promise<{ repeats?: Repeat[]; note?: string }> {
+    try {
+      const repeats = await this.graph.repeatsOf(id);
+      return repeats.length ? { repeats, note: repeatNote(id, repeats[0]!) } : {};
+    } catch (e) {
+      this.say(`couldn't check whether ${id} repeats a claim: ${(e as Error).message}`);
+      return {};
+    }
   }
 
   /** Undo, while a write is still held: it is removed and never leaves this machine. */

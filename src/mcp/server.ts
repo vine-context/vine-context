@@ -30,8 +30,8 @@ import { inputShape, isoMoment, type Role, type Snapshot } from "../core/graph.j
 import { fingerprint, isGuessedName, nameSource, setName, type Identity } from "../core/identity.js";
 import { claimsPack, type ToolSpec } from "../core/pack.js";
 import { packageInfo } from "../core/package-root.js";
-import { updateNotice } from "../core/update.js";
-import { PLUGIN_VERSION_ENV, versionMismatch } from "../core/versions.js";
+import { knownLatest, updateNotice } from "../core/update.js";
+import { PLUGIN_VERSION_ENV, compareVersions, versionMismatch } from "../core/versions.js";
 import { autoShare, defaultDataDir } from "../core/paths.js";
 import { LocalHost } from "../host/client.js";
 import { hostAlive, moveContext, placeReplica, readGroup } from "../host/host.js";
@@ -271,8 +271,12 @@ export class Session {
   /** Picks up the chat's contexts: the ones it used before, else its folder's, else the configured one; else none until one is chosen. */
   async start(): Promise<void> {
     // The plugin says which version it is: if this vine is another, the agent hears on its first tool result.
-    const mismatch = versionMismatch(process.env[PLUGIN_VERSION_ENV], packageInfo().version);
-    if (mismatch) this.news.push(`News: ${mismatch} Tell the person: until then the plugin's commands, hooks and panel may not match what vine does.`);
+    // Not when the plugin is ahead only because its release isn't out yet: there is nothing to update to.
+    const plugin = process.env[PLUGIN_VERSION_ENV];
+    const vine = packageInfo().version;
+    const mismatch = versionMismatch(plugin, vine);
+    const unreleased = plugin !== undefined && compareVersions(plugin, vine) > 0 && knownLatest(this.dataDir, vine);
+    if (mismatch && !unreleased) this.news.push(`News: ${mismatch} Tell the person: until then the plugin's commands, hooks and panel may not match what vine does.`);
     // A newer release on npm: asked for in the background (at most once a day), and said with a later tool result.
     void updateNotice({ dataDir: this.dataDir, current: packageInfo().version })
       .then((line) => line && this.news.push(`News: ${line} Tell the person; it can wait until they're ready.`))

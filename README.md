@@ -30,15 +30,15 @@ On Windows x64, in PowerShell:
 irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
 ```
 
-Or anywhere with Node 20 or later:
+Or anywhere with Node 20 or later (`@latest`, because npx otherwise runs an older vine-context already installed on the machine):
 
 ```bash
-npx vine-context setup
+npx vine-context@latest setup
 ```
 
 All of them run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
 
-**2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, setup prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
+**2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, `vine setup --agent none` prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
 
 **3. Start a context.** Tell your agent *"start a context called team-dinner"*. It saves all claims and questions from the chat, unless you ask for it to be kept to one topic.
 
@@ -135,10 +135,10 @@ Setup has seven steps. Each one checks what is already there and only fixes what
 | 3. Your name | Confirms the name other members will see |
 | 4. This machine | Runs the `vine doctor` checks, and lists only the ones that need a look |
 | 5. Your network | Checks whether machines can connect to yours directly |
-| 6. A TURN server (a relay, for when two machines can't connect directly) | Offers to set one up, only if the network looks like it needs one |
+| 6. A TURN server (a relay, for when two machines can't connect directly) | Offers to set one up. Skipping is the default, and you can add one later |
 | 7. Syncing after a restart | On macOS, offers to keep your contexts syncing after you log in |
 
-It ends with three things: a summary of how the steps went, what to do next, and the lines to paste into any agent other than Claude Code and Codex.
+It ends with a summary of how the steps went and what to do next. If it finds neither Claude Code nor Codex, it also prints the lines to paste into your own agent; `vine setup --agent none` prints them any time. Ctrl-C at any question stops it, and it says what was already done.
 
 Then restart your agent, so it loads the plugin.
 
@@ -181,7 +181,7 @@ Any agent that can start a local MCP server. The members of a context don't need
 | Your agent | What to do |
 |---|---|
 | Claude Code, Codex | `npx vine-context setup` installs the plugin: the MCP server, the skills and a join command, and in Claude Code a live panel beside the chat |
-| Cursor, VS Code with Copilot, Gemini CLI, GitHub Copilot CLI, Grok CLI, Claude Desktop, Windsurf, Zed, opencode | Run `npx vine-context setup`, then add `vine mcp` to the agent as a local MCP server. Setup prints the lines, and [the guide](docs/GUIDE.md#other-mcp-agents) has them for each agent |
+| Cursor, VS Code with Copilot, Gemini CLI, GitHub Copilot CLI, Grok CLI, Claude Desktop, Windsurf, Zed, opencode | Run `npx vine-context setup`, then add `vine mcp` to the agent as a local MCP server. With no Claude Code or Codex on the machine, setup prints the lines (`vine setup --agent none` always does), and [the guide](docs/GUIDE.md#other-mcp-agents) has them for each agent |
 | ChatGPT, and other assistants that only reach remote MCP servers; phones | These can't connect yet. [Look first, with no agent](#look-first-with-no-agent) still works |
 
 Vine is tested with Claude Code and Codex. The lines for the others follow each agent's own documentation.
@@ -362,6 +362,7 @@ permissions:
 
 | Document | What it covers |
 |---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, notes files and what a pull request needs |
 | [docs/GUIDE.md](docs/GUIDE.md) | Day-to-day use: the plugin, sharing, join codes, a chat's contexts, question threads, undo, staying in sync |
 | [docs/RELATE.md](docs/RELATE.md) | The graph model, each Relate feature and where it is used, and queries to run on the example store |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runDoctor } from "../src/cli/doctor.js";
-import { fetchLatestBundle, latestRelease, updateNotice } from "../src/core/update.js";
+import { fetchLatestBundle, knownLatest, latestRelease, updateNotice } from "../src/core/update.js";
 import { tempDir } from "./helpers.js";
 
 const HOUR = 3600_000;
@@ -28,6 +28,16 @@ describe("the check for a newer release", () => {
     // vine doctor asks afresh.
     expect(await latestRelease({ ...at(26), fresh: true })).toBe("1.3.0");
     expect(registry.calls).toBe(3);
+  });
+
+  it("knows from the kept answer, asking nobody, that this vine is the latest: a plugin ahead of it is only a release not out yet", async () => {
+    const dataDir = tempDir();
+    const now = 1_800_000_000_000;
+    expect(knownLatest(dataDir, "0.5.0", now)).toBe(false);
+    await latestRelease({ dataDir, current: "0.5.0", env: {}, now, fetchLatest: async () => "0.5.0" });
+    expect(knownLatest(dataDir, "0.5.0", now + 1000)).toBe(true);
+    expect(knownLatest(dataDir, "0.4.0", now + 1000)).toBe(false);
+    expect(knownLatest(dataDir, "0.5.0", now + 25 * 3600_000)).toBe(false);
   });
 
   it("tells the agent about a newer release once a day, and says nothing when up to date or ahead", async () => {
