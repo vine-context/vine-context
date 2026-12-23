@@ -245,7 +245,7 @@ export function ChatModelDialog({ open, chat, onClose, onSave }: { open: boolean
   };
 
   return (
-    <Modal className="vine-modal"
+    <Modal
       open={open}
       onClose={running ? undefined : onClose}
       title="Chat model"
