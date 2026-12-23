@@ -70,7 +70,8 @@ const goTo = (p: string) => {
 const WELCOMED = "vine-welcomed";
 const firstVisit = profile === "main" && !location.hash && !localStorage.getItem(WELCOMED) && !wasSetUp("main") && !localStorage.getItem("vine-known-main");
 // A browser that has never been used here is asked for the name others will see, before anything else, with a random one offered.
-const askName = needsName(localStorage, wasSetUp("main") || !!localStorage.getItem("vine-known-main"));
+// Not in the example, which nobody else sees: it opens straight away under a random name, and the question waits for a start of one's own.
+const askName = !isExample && needsName(localStorage, wasSetUp("main") || !!localStorage.getItem("vine-known-main"));
 
 /** What holds for every context, said where it is always in view. Each line is a property of vine, not a promise about this page. */
 function Assurances() {
@@ -773,7 +774,7 @@ function FirstChoice() {
       </div>
       <div style={{ flex: 1 }} />
       <Assurances />
-      <Modal className="vine-modal" open title="Welcome to Vine Context" size="lg" closeOnBackdrop={false}>
+      <Modal open title="Welcome to Vine Context" size="lg" closeOnBackdrop={false}>
         <VStack gap="md">
           <Text tone="secondary">
             What a group knows, kept as dated claims and open questions. It runs in this browser, with no account and no server, and shares straight with the people you invite.

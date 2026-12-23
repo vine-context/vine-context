@@ -88,7 +88,7 @@ export function NameCard(p: { vine: Vine; name: string; onSaved(name: string): v
 /** Changing your name from wherever it is shown: the pencil beside it opens this. */
 export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boolean; onClose(): void; vine: Vine; name: string; onSaved(name: string): void }) {
   return (
-    <Modal className="vine-modal" open={open} onClose={onClose} title="Your name" size="sm">
+    <Modal open={open} onClose={onClose} title="Your name" size="sm">
       {/* Made again each time it opens, so it starts from the name in use. */}
       {open && <NameForm vine={vine} name={name} onCancel={onClose} onSaved={(n, whole) => (whole && onClose(), onSaved(n))} />}
     </Modal>
@@ -98,7 +98,7 @@ export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boole
 /** A first visit: the name others will see, asked for before anything else, with a random one offered. It can't be dismissed, only answered. */
 export function FirstNameDialog({ open, vine, name, onSaved }: { open: boolean; vine: Vine; name: string; onSaved(name: string): void }) {
   return (
-    <Modal className="vine-modal" open={open} title="What should people call you?" size="sm" closeOnBackdrop={false}>
+    <Modal open={open} title="What should people call you?" size="sm" closeOnBackdrop={false}>
       {open && <NameForm vine={vine} name={name} first onSaved={onSaved} />}
     </Modal>
   );
