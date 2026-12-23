@@ -118,7 +118,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 You need an AI agent that can start a local MCP server. The [Quick start](#quick-start) commands install Vine, and all of them run the same `vine setup`:
 
-- **The installer, on macOS and Linux (arm64 and x64),** downloads the bundle for your platform from the latest GitHub release: about 87 to 97 MB depending on the platform, 235 MB unpacked, with its own Node. It checks the sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it and runs `vine setup`. If `~/.local/bin` is not on your PATH, it prints the line to add. [`scripts/install.sh`](scripts/install.sh)
+- **The installer, on macOS and Linux (arm64 and x64),** downloads the bundle for your platform from the latest GitHub release: about 87 to 97 MB depending on the platform, 235 MB unpacked, with its own Node. It checks the sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it and runs `vine setup`. If `~/.local/bin` is not on your PATH, it offers to add it. [`scripts/install.sh`](scripts/install.sh)
 - **The installer, on Windows x64** (Windows PowerShell 5.1 or PowerShell 7), does the same with a zip. It unpacks it to `%LOCALAPPDATA%\vine-context` and adds its `bin` folder to your user PATH, with no administrator rights. [`scripts/install.ps1`](scripts/install.ps1)
 - **`npx vine-context setup`** works on any platform with Node 20 or later.
 

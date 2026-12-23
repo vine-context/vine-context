@@ -60,6 +60,22 @@ describe.skipIf(process.platform === "win32")("the installer (install.sh)", () =
     expect(readdirSync(join(data, "..")), "nothing is left behind").toEqual(["vine-context"]);
   });
 
+  it("says how to put vine on the PATH, in this shell's own words, and leaves the profile alone when it can't ask", () => {
+    const archive = bundle("1.0.0");
+    const run = (shell: string) =>
+      spawnSync("sh", [SCRIPT], { encoding: "utf8", env: { HOME: join(work, "home"), PATH: process.env.PATH, TMPDIR: work, VINE_BUNDLE: archive, VINE_NO_SETUP: "1", SHELL: shell } }).stdout;
+    const zsh = run("/bin/zsh");
+    expect(zsh).toContain("(~/.zshrc)");
+    expect(zsh).toContain(`  export PATH="${join(work, "home", ".local", "bin")}:$PATH"`);
+    expect(existsSync(join(work, "home", ".zshrc"))).toBe(false);
+    expect(run("/usr/bin/fish")).toMatch(/config\.fish.*\n\n {2}fish_add_path "/s);
+    // Only whole lines where nobody is watching: no colour, no cursor moves.
+    expect(zsh).not.toMatch(/[\x1b\r]/);
+    // The line is already there: a new terminal is all that's missing.
+    writeFileSync(join(work, "home", ".zshrc"), `export PATH="${join(work, "home", ".local", "bin")}:$PATH"\n`);
+    expect(run("/bin/zsh")).toContain("Open a new terminal, so it finds vine.");
+  });
+
   it("installs beside the data of a vine that npm installed", () => {
     writeData();
     const r = install(bundle("1.0.0"));
