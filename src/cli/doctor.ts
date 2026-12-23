@@ -40,6 +40,8 @@ export async function runDoctor(
   const out: DoctorResult = { checks, failed: 0 };
   const check = async (name: string, fn: () => Promise<string> | string) => {
     if (o.checks && !o.checks.includes(name)) return;
+    // Some checks hold the thread for a while: let a spinner turn between them.
+    await new Promise((r) => setImmediate(r));
     let r: CheckResult;
     try {
       r = { name, level: "ok", detail: await fn() };

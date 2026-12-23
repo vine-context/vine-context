@@ -36,9 +36,9 @@ Or anywhere with Node 20 or later (`@latest`, because npx otherwise runs an olde
 npx vine-context@latest setup
 ```
 
-All of them run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
+All of them run the same setup. It asks before it changes anything, shows what it is doing, and ends on what to do next.
 
-**2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, `vine setup --agent none` prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
+**2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, `vine setup --agent other` prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
 
 **3. Start a context.** Tell your agent *"start a context called team-dinner"*. It saves all claims and questions from the chat, unless you ask for it to be kept to one topic.
 
@@ -126,19 +126,16 @@ Run any of them again to update. Nothing is compiled: the native part (Relate) s
 
 ### What setup does
 
-Setup has seven steps. Each one checks what is already there and only fixes what is missing, and every command is printed before it runs.
+Setup looks at what is already there, asks before it changes anything, and then only does what is missing.
 
-| Step | What it does |
-|---|---|
-| 1. The `vine` command | Installs it, if the installer hasn't already |
-| 2. Your agents | Adds the plugin to Claude Code and Codex, if it finds them |
-| 3. Your name | Confirms the name other members will see |
-| 4. This machine | Runs the `vine doctor` checks, and lists only the ones that need a look |
-| 5. Your network | Checks whether machines can connect to yours directly |
-| 6. A TURN server (a relay, for when two machines can't connect directly) | Offers to set one up. Skipping is the default, and you can add one later |
-| 7. Syncing after a restart | On macOS, offers to keep your contexts syncing after you log in |
+1. **It looks** for the `vine` command, and for Claude Code and Codex.
+2. **It asks** for the name other members will see, and whether to go ahead. Choose *Show me the commands first* to see exactly what it would run. On a Mac it also offers to keep your contexts syncing after a restart.
+3. **It sets up** what is missing: the `vine` command, and the plugin for each agent it found.
+4. **It checks** this computer (the `vine doctor` checks), and whether your network allows direct connections. If it might not, setup gives you the command that adds a TURN server (a relay for when two machines can't connect directly).
 
-It ends with a summary of how the steps went and what to do next. If it finds neither Claude Code nor Codex, it also prints the lines to paste into your own agent; `vine setup --agent none` prints them any time. Ctrl-C at any question stops it, and it says what was already done.
+It ends on what to do next. If it finds neither Claude Code nor Codex, it also prints the settings to paste into your own agent; `vine setup --agent other` prints them any time. Ctrl-C stops it at any point, and it says what was already done.
+
+It draws to suit your terminal: colour and spinners where they work, and plain lines in a pipe, in CI, or with `NO_COLOR` (no colour) or `ACCESSIBLE=1` (plain lines, for a screen reader).
 
 Then restart your agent, so it loads the plugin.
 
@@ -181,7 +178,7 @@ Any agent that can start a local MCP server. The members of a context don't need
 | Your agent | What to do |
 |---|---|
 | Claude Code, Codex | `npx vine-context setup` installs the plugin: the MCP server, the skills and a join command, and in Claude Code a live panel beside the chat |
-| Cursor, VS Code with Copilot, Gemini CLI, GitHub Copilot CLI, Grok CLI, Claude Desktop, Windsurf, Zed, opencode | Run `npx vine-context setup`, then add `vine mcp` to the agent as a local MCP server. With no Claude Code or Codex on the machine, setup prints the lines (`vine setup --agent none` always does), and [the guide](docs/GUIDE.md#other-mcp-agents) has them for each agent |
+| Cursor, VS Code with Copilot, Gemini CLI, GitHub Copilot CLI, Grok CLI, Claude Desktop, Windsurf, Zed, opencode | Run `npx vine-context setup`, then add `vine mcp` to the agent as a local MCP server. With no Claude Code or Codex on the machine, setup prints the lines (`vine setup --agent other` always does), and [the guide](docs/GUIDE.md#other-mcp-agents) has them for each agent |
 | ChatGPT, and other assistants that only reach remote MCP servers; phones | These can't connect yet. [Look first, with no agent](#look-first-with-no-agent) still works |
 
 Vine is tested with Claude Code and Codex. The lines for the others follow each agent's own documentation.
