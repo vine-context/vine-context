@@ -64,7 +64,7 @@ const LINKS_PER_KEY = 2;
 const TELL_AGAIN_MS = 60_000;
 /** The least time between two answers to one session's hellos. */
 const HELLO_REPLY_MS = 5000;
-/** How long a proven link has to answer when its other end is said to be gone. */
+/** How long a proven link has to answer once it has gone silent, or its other end is said to be gone. */
 const PROBE_MS = 3000;
 
 /** The room of an earlier secret. `quiet`: only listened in, for someone to be told they were removed; no hellos are sent there but in answer. */
@@ -370,10 +370,14 @@ export class Mesh {
   private keepalive(pingMs: number) {
     const now = Date.now();
     for (const l of [...this.links.values()]) {
-      if (l.state === "active" && now - l.lastHeard > pingMs * 3) {
-        this.log(`no word from ${l.key ? fingerprint(l.key) : l.them} for ${Math.round((now - l.lastHeard) / 1000)}s; reconnecting`);
-        this.close(l, "silent");
-        this.hello();
+      if (l.state === "active" && !l.leaving && now - l.lastHeard > pingMs * 3) {
+        // It may be this machine that paused, with their frames still waiting to be read: ask once more before letting go.
+        const since = l.lastHeard;
+        this.probe(l, () => {
+          this.log(`no word from ${l.key ? fingerprint(l.key) : l.them} for ${Math.round((Date.now() - since) / 1000)}s; reconnecting`);
+          this.close(l, "silent");
+          this.hello();
+        });
         continue;
       }
       if (l.state === "connecting" && now - l.lastHeard > (this.o.connectMs ?? 45_000)) {
@@ -385,8 +389,8 @@ export class Mesh {
     }
   }
 
-  /** Closes a proven link if a ping sent now brings no word back. */
-  private probe(l: PeerLink) {
+  /** Asks for a sign of life on a proven link, and calls `gone` if none comes in PROBE_MS. */
+  private probe(l: PeerLink, gone: () => void) {
     if (l.probing) return;
     l.probing = true;
     const asked = Date.now();
@@ -394,7 +398,7 @@ export class Mesh {
     this.send(l, { t: "ping" });
     setTimeout(() => {
       l.probing = false;
-      if (this.links.get(l.id) === l && l.lastHeard < asked) this.close(l, "their end of it ended");
+      if (this.links.get(l.id) === l && l.lastHeard < asked) gone();
     }, PROBE_MS).unref();
   }
 
@@ -455,7 +459,7 @@ export class Mesh {
       // Like hellos and offers this isn't signed, so a proven link isn't closed on its word, only asked if it is still there.
       const l = this.links.get(m.from);
       if (!l || l.offerId !== m.offer) return;
-      if (l.state === "active") return this.probe(l);
+      if (l.state === "active") return this.probe(l, () => this.close(l, "their end of it ended"));
       if (m.failed === true) this.noteFailure(l);
       this.close(l, "their end of it ended");
     }

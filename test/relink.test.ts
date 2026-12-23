@@ -58,6 +58,23 @@ const waitFor = async (cond: () => boolean, ms: number) => {
   }
 };
 
+describe("a machine that stalls", () => {
+  it("doesn't take its own pause for the other side's silence", async () => {
+    const said: string[] = [];
+    const { offerer, answerer } = pair({ pingMs: 100, log: (m) => said.push(m) });
+    await waitFor(() => linked(offerer, answerer), 10_000);
+    // Longer than a link may be silent: what arrived meanwhile is still waiting to be read when the timers fire.
+    for (let i = 0; i < 3; i++) {
+      const until = Date.now() + 500;
+      while (Date.now() < until);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(said.filter((m) => /^(no word|closing)/.test(m))).toEqual([]);
+    expect(linked(offerer, answerer)).toBe(true);
+  });
+});
+
 describe("a member heard of late", () => {
   it("is linked soon after the log names them, when their first hellos were ignored as a stranger's", async () => {
     // Until it knows the other one, the side that makes the offers ignores them. They answer its first hello, and

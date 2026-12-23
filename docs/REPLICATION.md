@@ -355,7 +355,8 @@ What keeps the mesh connected, and makes a failure visible:
 - Sharing is on by default and survives a restart; only
   `sharing` with the action `off` turns it off (`on` turns it back on).
 - Member links are pinged every 15 seconds; one that says nothing
-  for three pings is dropped and set up again through the room. A link that
+  for three pings is asked once more, then dropped after three more seconds
+  and set up again through the room: the pause may have been this machine's own. A link that
   never finishes connecting is dropped after 45 seconds, and a member whose
   links fail twice in a row is reported as unreachable, with advice about a
   TURN server (`src/p2p/mesh.ts`).
