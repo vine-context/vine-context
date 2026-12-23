@@ -343,7 +343,7 @@ async function turn(args: string[]): Promise<number> {
           console.error(TURN_USAGE);
           return 2;
         }
-        const [{ setupCloudflare }, { terminalPrompter }] = await Promise.all([import("./cloudflare-setup.js"), import("./prompt.js")]);
+        const [{ setupCloudflare }, { Cancelled, terminalPrompter }] = await Promise.all([import("./cloudflare-setup.js"), import("./prompt.js")]);
         const r = await setupCloudflare({
           dataDir,
           prompt: terminalPrompter(),
@@ -352,7 +352,14 @@ async function turn(args: string[]): Promise<number> {
           accountId: values.account,
           ...(values.account ? { via: "token" as const } : values["key-id"] ? { via: "key" as const } : {}),
           store: values.store as "keychain" | "env" | undefined,
+        }).catch((e) => {
+          if (e instanceof Cancelled) return undefined;
+          throw e;
         });
+        if (!r) {
+          console.log("\nStopped. No TURN server was set.");
+          return 130;
+        }
         if (!r.ok) {
           console.log(`FAIL  ${r.error}`);
           return 1;
@@ -520,7 +527,12 @@ async function example(args: string[]): Promise<number> {
     console.error(`${to} already exists. Name a folder that doesn't, for example: vine example${real ? " --real" : ""} /tmp/${name}-2`);
     return 1;
   }
-  await cp(join(packageRoot(), "examples", real ? "real-case" : "data", "graphs", name), to, { recursive: true });
+  // Leave out the marker Relate leaves while a store is open for writing. (The
+  // .cypherlite.lock files are part of the store: without wal/'s it won't open.)
+  await cp(join(packageRoot(), "examples", real ? "real-case" : "data", "graphs", name), to, {
+    recursive: true,
+    filter: (src) => !src.endsWith(".cypherlite.writer"),
+  });
   console.log(`The example Relate store is at ${to}`);
   console.log(`Open it with Relate's CLI (https://relatedb.ai/docs/get-started/install/):`);
   console.log(`  relate -d ${JSON.stringify(to)} --mode table "MATCH ()-[r]->() RETURN type(r) AS relationship, count(*) AS n"`);

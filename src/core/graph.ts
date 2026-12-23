@@ -24,6 +24,7 @@ import { claimsPack, type InputSpecT, type Model, type Pack, type ToolSpec } fro
 import { loadRelate, type Connection, type Database, type RelateModule } from "./relate.js";
 import { defaultDataDir } from "./paths.js";
 import { defaultReranker, rerankRows, type Reranker } from "./rerank.js";
+import { CLOSE, sameWords, sharedWords, type Repeat } from "./repeats.js";
 import { toJson } from "./values.js";
 import type { GraphDescription } from "../p2p/protocol.js";
 
@@ -830,6 +831,38 @@ export class Graph {
   async linkedIds(id: string): Promise<Set<string>> {
     const rows = await this.serial(() => this.rows(`MATCH (n:Claim|Question {id: $id})-[]-(m:Claim|Question) RETURN m.id AS id`, { id }));
     return new Set(rows.map((r) => String(r.id)));
+  }
+
+  /**
+   * The current claims that say what this one says, closest first, leaving out
+   * those it is already linked to. "same" is the same words (whatever their case
+   * and punctuation) about the same period; "close" shares at least half of all
+   * the words the two use. Words are compared, not meaning, so it needs no
+   * vector: a remote embedder isn't asked again.
+   */
+  async repeatsOf(id: string, limit = 3): Promise<Repeat[]> {
+    return this.serial(async () => {
+      const [own] = await this.rows(`MATCH (c:Claim {id: $id}) RETURN c.text AS text, c.about_from AS about_from, c.about_to AS about_to`, { id });
+      if (!own) return [];
+      const text = String(own.text);
+      const rows = await this.rows(
+        `MATCH (c:Claim) SEARCH c IN (FULLTEXT INDEX search_text FOR $terms LIMIT 50) ` +
+          `WITH c WHERE c.id <> $id AND c.withdrawn_at IS NULL ` +
+          `AND NOT EXISTS { MATCH (newer:Claim)-[:REPLACES]->(c) WHERE newer.withdrawn_at IS NULL } ` +
+          `AND NOT EXISTS { MATCH (c)-[]-(:Claim {id: $id}) } ` +
+          `RETURN c.id AS id, c.text AS text, c.about_from AS about_from, c.about_to AS about_to, c.recorded_by AS recorded_by, c.recorded_at AS recorded_at`,
+        { id, terms: contentWords(text).join(" ") },
+      );
+      return rows
+        .map((r) => {
+          const same = sameWords(text, String(r.text)) && r.about_from === own.about_from && r.about_to === own.about_to;
+          return { row: r, same, shared: same ? 1 : sharedWords(text, String(r.text)) };
+        })
+        .filter((r) => r.same || r.shared >= CLOSE)
+        .sort((a, b) => Number(b.same) - Number(a.same) || b.shared - a.shared)
+        .slice(0, limit)
+        .map(({ row, same }) => ({ id: String(row.id), text: String(row.text), recorded_by: String(row.recorded_by), recorded_at: String(row.recorded_at), match: same ? "same" : "close" }));
+    });
   }
 
   /** The model summary and its instructions, for agents (the model_guide tool). */

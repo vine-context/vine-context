@@ -107,6 +107,12 @@ export async function latestRelease(o: UpdateOptions): Promise<string | undefine
   return latest;
 }
 
+/** Whether the last answer, less than a day old, was that `current` is the latest release. Asks nobody. */
+export function knownLatest(dataDir: string, current: string, now = Date.now()): boolean {
+  const { latest, checked_at } = read(dataDir);
+  return typeof latest === "string" && VERSION.test(latest) && typeof checked_at === "number" && now >= checked_at && now - checked_at < DAY_MS && compareVersions(latest, current) <= 0;
+}
+
 export const updateLine = (latest: string, current: string): string =>
   `vine-context ${latest} is out, and this machine runs ${current}. Update with \`${updateCommand()}\`; \`vine doctor\` then says whether the agent's plugin needs updating too.`;
 

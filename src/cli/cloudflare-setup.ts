@@ -13,7 +13,7 @@
 
 import { spawn } from "node:child_process";
 import { hostname } from "node:os";
-import type { Prompter } from "./prompt.js";
+import { Cancelled, type Prompter } from "./prompt.js";
 
 interface CloudflareSetupOptions {
   dataDir: string;
@@ -141,6 +141,7 @@ export async function setupCloudflare(o: CloudflareSetupOptions): Promise<Cloudf
     }
     ice.saveCloudflareTurn(o.dataDir, { keyId: keyId!, store, ...(store === "keychain" ? { secret } : {}), ...(name ? { name } : {}) });
   } catch (e) {
+    if (e instanceof Cancelled) throw e; // the caller stops, rather than carrying on without TURN
     return { ok: false, keyId, created, error: (e as Error).message };
   } finally {
     secret = undefined;

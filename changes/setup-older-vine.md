@@ -1,0 +1,3 @@
+### Setup's lines for other agents name the new vine when an older one comes first on the PATH
+
+When `vine setup` installs or finds this version but an older `vine` comes first on your PATH, the MCP settings it prints for other agents (Cursor, VS Code, Claude Desktop…) now name the new vine by its full path. Before, they named the older one, so an agent set up from them started the old version. If setup can't find the new one, it says next to the settings that they start the old one. The README now suggests `npx vine-context@latest setup`, since `npx vine-context` runs an older copy already installed.

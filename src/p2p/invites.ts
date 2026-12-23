@@ -251,6 +251,13 @@ export function fingerprints(pc: PeerConnection): { mine: string; theirs: string
 /** How long a link waits for its addresses. Exported for tests. */
 export const GATHER_QUIET_MS = 1500;
 export const GATHER_CAP_MS = 8000;
+/**
+ * How long it waits for more once a relay address is in. STUN and TURN servers
+ * are asked at the same moment, and a relay address takes at least two round
+ * trips to STUN's one: a public address that isn't in by now is likely not
+ * coming (UDP is blocked), and the relay gets through without it.
+ */
+export const GATHER_RELAYED_MS = 500;
 
 /**
  * The local description, once the addresses worth sending are in it. That is
@@ -258,10 +265,11 @@ export const GATHER_CAP_MS = 8000;
  * doesn't answer keeps gathering open for 20 s or more after the others have
  * lent an address, and the person joining gives up at 30 s. So this also
  * settles when no new address has come for a moment (with `relay`, only once a
- * relay address is in), and after `capMs` whatever has come.
+ * relay address is in, and then after `relayedMs`), and after `capMs` whatever
+ * has come.
  */
-export function gathered(pc: PeerConnection, o: { relay?: boolean; quietMs?: number; capMs?: number } = {}): Promise<{ sdp: string; type: string }> {
-  const quietMs = o.quietMs ?? GATHER_QUIET_MS;
+export function gathered(pc: PeerConnection, o: { relay?: boolean; quietMs?: number; relayedMs?: number; capMs?: number } = {}): Promise<{ sdp: string; type: string }> {
+  const quietMs = o.relay ? (o.relayedMs ?? GATHER_RELAYED_MS) : (o.quietMs ?? GATHER_QUIET_MS);
   return new Promise((resolve, reject) => {
     let over = false;
     let relay = false;
