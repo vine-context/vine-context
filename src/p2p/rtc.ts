@@ -44,6 +44,19 @@ export function toWeriftServer(s: string | IceServer): WeriftServer {
   return { urls: `${scheme}:${s.hostname}:${s.port}${transport}`, username: s.username, credential: s.password };
 }
 
+/**
+ * The servers as werift takes them. A TURN server set for UDP is asked over TCP
+ * as well, from the start: werift only turns to TCP after about 6 s without an
+ * answer, and where UDP is blocked both ends of a join would wait that out. A
+ * list that already has a TCP or TLS server is left as it is.
+ */
+export function toWeriftServers(servers: (string | IceServer)[]): WeriftServer[] {
+  const list = servers.map(toWeriftServer);
+  if (list.some((s) => /^turns:|^turn:.*[?&]transport=tcp/i.test(s.urls))) return list;
+  const overTcp = list.filter((s) => /^turn:/i.test(s.urls)).map((s) => ({ ...s, urls: `${s.urls.replace(/\?.*$/, "")}?transport=tcp` }));
+  return [...list, ...overTcp];
+}
+
 type Sdp = { sdp: string; type: string };
 type ConnectionState = "new" | "connecting" | "connected" | "disconnected" | "failed" | "closed";
 
@@ -117,7 +130,7 @@ export class PeerConnection {
     config: RtcConfig = {},
   ) {
     this.pc = new RTCPeerConnection({
-      iceServers: (config.iceServers ?? []).map(toWeriftServer),
+      iceServers: toWeriftServers(config.iceServers ?? []),
       iceTransportPolicy: config.iceTransportPolicy ?? "all",
       // Only the servers vine was given: VINE_ICE= (empty) means none at all.
       iceUseDefaultStunServer: false,
