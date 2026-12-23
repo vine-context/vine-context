@@ -678,4 +678,38 @@ describe("replicated graphs", () => {
     await applying.catch(() => undefined);
     await waitFor(has(alice, "Carol's claim 39"));
   });
+
+  it("leaves two members at the relays; one who volunteers is among them, restarts included", async () => {
+    const extra: Partial<HostOptions> = { meshTiming: { beatMs: 300, helloMs: 300, calmMs: 600, settleMs: 0 } };
+    const alice = await member("alice", `team${++n}`, tempDir(), extra);
+    const others: Member[] = [];
+    for (const name of ["bob", "cat", "dan"]) others.push(await join(alice, name, {}, extra));
+    const all = [alice, ...others];
+    const status = async (m: Member) => (await m.local.request<Row>("status")).greeting as Row;
+    const listening = async () => (await Promise.all(all.map(status))).filter((g) => g.listening).length;
+    await waitFor(async () => (await listening()) === 2);
+    // Someone who left the relays volunteers: they are back, and one of the others goes.
+    const states = await Promise.all(all.map(status));
+    const p = all[states.findIndex((g) => !g.listening)]!;
+    expect((await p.local.request<Row>("activity")).relays_up).toBeNull(); // no relay needed is not no relay reachable
+    expect(await p.local.request("greeter", { on: true })).toMatchObject({ volunteer: true });
+    expect(await status(p)).toMatchObject({ listening: true, greeter: true, volunteer: true, volunteers: [p.name] });
+    await waitFor(async () => (await listening()) === 2);
+    await p.restart();
+    await waitFor(async () => (await listening()) === 2 && (await Promise.all(all.map(status))).every((g) => g.volunteers.includes(p.name) && g.greeters.includes(p.name)));
+    // An invite made by someone who isn't at the relays still works, and the newcomer is linked to everyone.
+    await alice.call("add_claim", { text: "Before eve" });
+    const eve = await join(alice, "eve", {}, extra);
+    await waitFor(async () => (await eve.local.request<Row>("status")).links.filter((l: Row) => l.state === "active").length === 4);
+    await waitFor(has(p, "Before eve"));
+    await eve.call("add_claim", { text: "From eve" });
+    for (const m of all) await waitFor(has(m, "From eve"));
+    [eve, ...all].forEach((m) => m.stop());
+  }, 60_000);
+
+  it("a browser tab can't volunteer to greet", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), { tab: true });
+    await expect(alice.local.request("greeter", { on: true })).rejects.toThrow(/browser tab/);
+    expect((await alice.local.request<Row>("status")).greeting).toMatchObject({ volunteer: false, can_volunteer: false });
+  });
 });

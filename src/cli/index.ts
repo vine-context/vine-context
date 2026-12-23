@@ -25,6 +25,7 @@ Commands:
   ui [--context NAME] [--port N] [--open]
                                       Show the contexts panel and explorer in a browser
   status [--context NAME]             Show a context's host: sharing, members, links, relays, invites
+  greeter [on|off] [--context NAME]   Put this machine forward to stay on the relays for members who arrive, so the others needn't (or show who does)
   turn set --provider cloudflare [--key-id ID | --account ID]
                                       Use Cloudflare's TURN server, with a TURN key on your own Cloudflare account (kept in your keychain)
   turn set HOST[:PORT] --user NAME [--tcp | --tls] [--store file|keychain|env]
@@ -53,6 +54,7 @@ Environment:
   VINE_HOOKS       off: the agent hooks say nothing; quiet: no reminder beside each prompt (the session's briefing and others' news stay)
   VINE_HOLD_MS     How long a write stays on this machine (Undo) before it is sent (default 10000)
   VINE_RELAYS      Nostr relays for signalling, comma-separated
+  VINE_GREETERS    off: this machine stays connected to the relays, whoever else is greeting there
   VINE_ICE         STUN/TURN servers, comma-separated; replaces the defaults and the \`vine turn\` setting
   VINE_TURN_PASSWORD  The TURN server's password, when it was set with --store env
   VINE_CLOUDFLARE_TURN_SECRET  The Cloudflare TURN key's secret, when it was set with --store env`;
@@ -288,6 +290,45 @@ async function status(args: string[]): Promise<number> {
   } catch {
     console.log("No host is running for that context.");
     return 1;
+  }
+}
+
+/** `vine greeter [on|off]`: puts this machine forward as a greeter for a context, or says who is greeting. */
+async function greeter(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({ args, options: graphOpts, allowPositionals: true });
+  const [what, ...more] = positionals;
+  if (more.length || (what !== undefined && what !== "on" && what !== "off")) {
+    console.error(commandUsage("greeter"));
+    return 2;
+  }
+  const [{ ensureHost }, { defaultDataDir }, { existsSync }, { hostDir }, { join }] = await Promise.all([
+    import("../host/client.js"),
+    import("../core/graph.js"),
+    import("node:fs"),
+    import("../host/state.js"),
+    import("node:path"),
+  ]);
+  const dataDir = defaultDataDir();
+  const graph = graphName(values.context ?? values.graph);
+  // Starting a host for a name that isn't here would make a new context.
+  if (!existsSync(join(hostDir(dataDir, graph), "group.json"))) {
+    console.error(`There is no context '${graph}' on this machine.`);
+    return 1;
+  }
+  const c = await ensureHost({ dataDir, graph });
+  try {
+    if (what) {
+      const r = await c.request<{ message: string; note?: string }>("greeter", { on: what === "on" });
+      console.log([r.message, r.note].filter(Boolean).join("\n"));
+      return 0;
+    }
+    const { sharing, greeting: g } = await c.request<{ sharing: boolean; greeting: { listening: boolean; greeters: string[]; volunteers: string[]; volunteer: boolean } }>("status");
+    console.log(sharing ? `Greeting now: ${g.greeters.join(", ") || "nobody"}` : "This context is offline on this machine.");
+    if (g.volunteers.length) console.log(`Volunteers online: ${g.volunteers.join(", ")}`);
+    console.log(`This machine: ${g.volunteer ? "volunteered" : "not volunteered (`vine greeter on` puts it forward)"}${sharing ? `, ${g.listening ? "at the relays" : "not at the relays"}` : ""}`);
+    return 0;
+  } finally {
+    c.close();
   }
 }
 
@@ -568,6 +609,9 @@ switch (command) {
   }
   case "status":
     process.exitCode = await status(rest);
+    break;
+  case "greeter":
+    process.exitCode = await greeter(rest);
     break;
   case "whoami":
     process.exitCode = await whoami();

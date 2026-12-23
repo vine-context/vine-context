@@ -191,8 +191,15 @@ in the browser once, and you are told to tell the person.
   one unasked. `sharing` with the action `off` takes a context offline (it
   stops syncing; the copy keeps working), and `on` brings it back.
 - `sharing` with the action `status` shows a context's invites, people, live links to other
-  members, and whether the signalling relays are reachable. If none are, no
-  one can find this machine: say so.
+  members, and whether the signalling relays are reachable. Usually two
+  members (`greeting.greeters`) stay at the relays for whoever arrives, and
+  the rest leave them: an empty `relays` with `greeting.listening` false is
+  normal. If this machine is listening and no relay is open, no one can find
+  it: say so.
+- **Volunteering to greet:** for a machine that is always on, `sharing` with
+  the action `volunteer` puts it first in line to stay at the relays, so the
+  others needn't (`stand_down` takes it back). Only when the person asks, and
+  tell them first that the relays see its IP address while it greets.
 - **Names:** a member is their machine's key; the name is a label. Until the
   person sets one, it is found for them: git's user.name, else the full name
   on their computer account, else their login name, else a made-up one. The
