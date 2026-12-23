@@ -64,6 +64,20 @@ jobs:
           clean VINE_NO_SETUP=1 VINE_BUNDLE="$PWD/bundle/vine-context-${{ matrix.name }}.tar.gz" sh scripts/install.sh
           clean "$home/.local/bin/vine" --version
           clean "$home/.local/bin/vine" doctor
+      # What a person sees: the installer on a terminal, downloading the latest
+      # release. On pull requests only, so that a release never waits on it.
+      - name: Install the latest release on a terminal
+        if: runner.os != 'Windows' && github.event_name == 'pull_request'
+        run: |
+          home="$RUNNER_TEMP/seen"
+          mkdir -p "$home"
+          set -- env -i HOME="$home" PATH=/usr/bin:/bin TERM=xterm-256color LANG=en_US.UTF-8 VINE_NO_SETUP=1 sh scripts/install.sh
+          if [ "$RUNNER_OS" = macOS ]; then script -q "$RUNNER_TEMP/seen.txt" "$@" </dev/null; else script -qec "$*" "$RUNNER_TEMP/seen.txt" </dev/null; fi
+          for want in 'MB' '✓' 'Downloaded Vine' 'Checked the download' 'Installed vine' 'is not on your PATH' 'Next: vine setup'; do
+            grep -q "$want" "$RUNNER_TEMP/seen.txt" || { echo "not seen: $want"; exit 1; }
+          done
+          grep -Eq 'of [1-9][0-9]* MB' "$RUNNER_TEMP/seen.txt" || { echo "no download bar"; exit 1; }
+          "$home/.local/bin/vine" --version
       # install.ps1 as `irm | iex` runs it, once in Windows PowerShell 5.1 and
       # once in pwsh (the second replaces the first's install), each with a
       # PATH that holds no Node. Then vine as a new terminal finds it: through
