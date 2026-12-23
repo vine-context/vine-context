@@ -1,0 +1,37 @@
+name: retry
+
+# Runs jobs again that GitHub found no machine for. It cancels such a job
+# after about 15 minutes, mostly on macOS, and the run then stays failed until
+# somebody re-runs it: a release has waited a day that way. When a release or a
+# pull request's run ends like that, and nothing else in it went wrong, this
+# asks again (scripts/retry-stalled.mjs has the rules and the limits). Jobs
+# that passed are kept.
+#
+# It always runs main's copy of this file and of the script, whatever branch
+# the run was on, and never checks out that branch's code.
+on:
+  workflow_run:
+    workflows: [release, ci, bundle, embedder]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry jobs no machine took
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      # Re-runs the jobs.
+      actions: write
+      # Reads why a job was cancelled.
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/retry-stalled.mjs "$RUN_ID"

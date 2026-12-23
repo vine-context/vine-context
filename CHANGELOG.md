@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 (2026-12-23)
+
+### Setup has a new look
+
+- `vine setup` asks everything at the start (your name, and whether to go ahead), then does the work without interrupting. You can see the commands before you agree to them.
+- Every wait shows a spinner that says what is happening, and for how long once it takes more than two seconds.
+- What npm and your agents print is kept back. When one fails, setup says why in a line or two, gives the way out, and says where the full output is.
+- It suits the terminal: narrow windows, no colour (`NO_COLOR`), no symbols, pipes, CI and screen readers (`ACCESSIBLE=1`) each get output that reads well there.
+- A TURN server is no longer a question. Setup says when your network may need one and which command adds it, and `vine setup --turn cloudflare` still sets it up in one go.
+- `vine setup --agent other` prints the settings for Cursor or any other agent. It was `--agent none`, which still works.
+
+## 0.5.4 (2026-12-23)
+
+### A machine that pauses keeps its links
+
+A machine that paused for longer than a link may be silent took its own pause for the other side's silence, and dropped links that were fine. It now asks once more before it lets a link go.
+
+### Someone removed while offline is told when they come back
+
+Removing someone from a context while their machine was offline left them with no word of it: Vine just stopped syncing. Now an admin's machine tells theirs when it comes back, within 30 days, and sends nothing else that happened since. Only the admin's machine needs this version.
+
 ## 0.5.3 (2026-12-23)
 
 ### `vine example` leaves out Relate's writer markers

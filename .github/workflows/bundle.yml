@@ -32,8 +32,8 @@ jobs:
       matrix:
         include:
           - { name: darwin-arm64, os: macos-latest, node-arch: arm64 }
-          # An x64 Node under Rosetta, so npm picks the x64 native packages.
-          - { name: darwin-x64, os: macos-latest, node-arch: x64 }
+          # An Intel Mac: the machines GitHub runs short of are the Apple silicon ones.
+          - { name: darwin-x64, os: macos-15-intel, node-arch: x64 }
           - { name: linux-x64, os: ubuntu-latest, node-arch: x64 }
           - { name: linux-arm64, os: ubuntu-24.04-arm, node-arch: arm64 }
           - { name: win32-x64, os: windows-latest, node-arch: x64, ext: zip }
