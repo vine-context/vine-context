@@ -113,7 +113,7 @@ describe("vine setup", () => {
   });
 
   it("says how to see another agent's settings when it set up Claude Code or Codex", async () => {
-    const f = fake({ onPath: { vine: "/bin/vine", claude: "/bin/claude" }, plugin: true, vineVersion: "0.2.0", name: { name: "Sam", source: "identity" }, autostart: true });
+    const f = fake({ onPath: { vine: "/bin/vine", claude: "/bin/claude" }, vineVersion: "0.2.0", name: { name: "Sam", source: "chosen" }, autostart: true });
     await f.run({});
     expect(f.said.join("\n")).toContain("See its settings:\n  vine setup --agent other");
     expect(f.said.join("\n")).not.toContain("mcpServers");
