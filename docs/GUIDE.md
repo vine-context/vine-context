@@ -125,7 +125,7 @@ codex plugin add vine-context@vine-context
 
 #### Other MCP agents
 
-Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup --agent none` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
+Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup --agent other` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
 
 Agents with a command for it:
 

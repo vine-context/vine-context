@@ -8,3 +8,4 @@ bump: minor
 - What npm and your agents print is kept back. When one fails, setup says why in a line or two, gives the way out, and says where the full output is.
 - It suits the terminal: narrow windows, no colour (`NO_COLOR`), no symbols, pipes, CI and screen readers (`ACCESSIBLE=1`) each get output that reads well there.
 - A TURN server is no longer a question. Setup says when your network may need one and which command adds it, and `vine setup --turn cloudflare` still sets it up in one go.
+- `vine setup --agent other` prints the settings for Cursor or any other agent. It was `--agent none`, which still works.

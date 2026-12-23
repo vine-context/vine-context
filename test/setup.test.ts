@@ -112,14 +112,21 @@ describe("vine setup", () => {
     expect(r.exitCode).toBe(0);
   });
 
+  it("says how to see another agent's settings when it set up Claude Code or Codex", async () => {
+    const f = fake({ onPath: { vine: "/bin/vine", claude: "/bin/claude" }, plugin: true, vineVersion: "0.2.0", name: { name: "Sam", source: "identity" }, autostart: true });
+    await f.run({});
+    expect(f.said.join("\n")).toContain("See its settings:\n  vine setup --agent other");
+    expect(f.said.join("\n")).not.toContain("mcpServers");
+  });
+
   it("asks for a name when the one it found is a guess, and doesn't save the guess when it's kept", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", name: { name: "Brisk Otter", source: "generated" }, autostart: true });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.named).toEqual([]);
     expect(step(r.steps, "name")).toMatchObject({ status: "skipped", detail: expect.stringContaining("Brisk Otter for now") });
     // A name found on the computer account is kept as theirs, like git's.
     const g = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", name: { name: "Craig Deverall", source: "os" }, autostart: true });
-    await g.run({ agents: "none" });
+    await g.run({ agents: "other" });
     expect(g.named).toEqual(["Craig Deverall"]);
   });
 
@@ -142,14 +149,14 @@ describe("vine setup", () => {
 
   it("repairs a Cloudflare setting that stopped working", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", turn: { turn: "Cloudflare", provider: "cloudflare", works: false }, autostart: true });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.cloudflare).toEqual([{ dryRun: false }]);
     expect(step(r.steps, "turn").status).toBe("done");
   });
 
   it("says when the network needs TURN, but asks for nothing: it's set up only with --turn", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", needsTurn: true, autostart: true });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.said.join("\n")).toContain("This network may block direct connections.");
     expect(f.cloudflare).toHaveLength(0);
     expect(step(r.steps, "network").status).toBe("warn");
@@ -157,13 +164,13 @@ describe("vine setup", () => {
     expect(r.exitCode).toBe(0);
     // Asking for it sets it up.
     const g = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", needsTurn: true, autostart: true });
-    await g.run({ agents: "none", turn: "cloudflare" });
+    await g.run({ agents: "other", turn: "cloudflare" });
     expect(g.cloudflare).toHaveLength(1);
   });
 
   it("--turn none is respected even when TURN looks needed, and says so", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", needsTurn: true, autostart: true });
-    const r = await f.run({ agents: "none", turn: "none" });
+    const r = await f.run({ agents: "other", turn: "none" });
     expect(f.cloudflare).toHaveLength(0);
     expect(step(r.steps, "turn")).toMatchObject({ status: "warn" });
   });
@@ -254,7 +261,7 @@ describe("vine setup", () => {
       if (cmd === "npm") f.deps.which = (c) => ({ vine: "/usr/local/bin/vine" })[c];
       return run(cmd, args, signal);
     };
-    await f.run({ agents: "none" });
+    await f.run({ agents: "other" });
     expect(f.said.join("\n")).toContain('"command": "/usr/local/bin/vine"');
   });
 
@@ -284,7 +291,7 @@ describe("vine setup", () => {
   it("from the installer's bundle: never reaches for npm, and says how to put vine on the PATH", async () => {
     const f = fake({ onPath: {} });
     f.deps.bundle = "/home/sam/.local/share/vine-context";
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
     expect(step(r.steps, "vine").status).toBe("warn");
     expect(step(r.steps, "vine").detail).toMatch(/isn't on your PATH.*install\.sh \| sh.*\/home\/sam\/\.local\/share\/vine-context\/bin\/vine/);
@@ -293,7 +300,7 @@ describe("vine setup", () => {
   it("from the Windows installer's bundle: names the PowerShell installer and the bin folder for the PATH", async () => {
     const f = fake({ onPath: {}, platform: "win32" });
     f.deps.bundle = "C:\\Users\\Sam\\AppData\\Local\\vine-context";
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
     expect(step(r.steps, "vine").detail).toMatch(/isn't on your PATH.*install\.ps1 \| iex.*C:\\Users\\Sam\\AppData\\Local\\vine-context\\bin to your PATH/);
   });
@@ -301,14 +308,14 @@ describe("vine setup", () => {
   it("from the installer's bundle, behind an older vine on the PATH: says which one to remove", async () => {
     const f = fake({ onPath: { vine: "/usr/local/bin/vine" }, vineVersion: "0.1.0" });
     f.deps.bundle = "/home/sam/.local/share/vine-context";
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
     expect(step(r.steps, "vine").detail).toMatch(/Another vine comes first on your PATH \(\/usr\/local\/bin\/vine, 0\.1\.0\).*npm uninstall -g vine-context/);
   });
 
   it("installs vine with npm, but npm's global folder isn't on the PATH: warns, and gives other agents npx lines", async () => {
     const f = fake({ onPath: {}, autostart: true });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.ran).toEqual(["npm install -g vine-context@0.2.0"]);
     expect(step(r.steps, "vine")).toMatchObject({ status: "warn", detail: expect.stringMatching(/can't find it.*npm prefix -g.*bin folder/) });
     const said = f.said.join("\n");
@@ -320,7 +327,7 @@ describe("vine setup", () => {
 
   it("upgrades vine with npm, but the older one still comes first on the PATH: says so", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(step(r.steps, "vine")).toMatchObject({ status: "warn", detail: expect.stringContaining("An older vine comes first on your PATH (/bin/vine, 0.1.0)") });
   });
 
@@ -333,7 +340,7 @@ describe("vine setup", () => {
       if (k === "/usr/local/bin/vine --version") return { status: 0, stdout: "0.2.0\n" };
       return query(cmd, args);
     };
-    await f.run({ agents: "none" });
+    await f.run({ agents: "other" });
     const said = f.said.join("\n");
     expect(said).toContain('"command": "/usr/local/bin/vine", "args": ["mcp"]');
     expect(said).not.toContain('"command": "/home/box/.local/bin/vine"');
@@ -341,7 +348,7 @@ describe("vine setup", () => {
 
   it("behind an older vine it can't get past: other agents' settings say they start the old one", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
-    await f.run({ agents: "none" });
+    await f.run({ agents: "other" });
     expect(f.said.join("\n")).toMatch(/older vine comes first on your PATH \(\/bin\/vine, 0\.1\.0\): until it's removed, these settings start that one/);
   });
 
@@ -350,7 +357,7 @@ describe("vine setup", () => {
     f.deps.bundle = "/home/sam/.local/share/vine-context";
     const query = f.deps.query;
     f.deps.query = async (cmd, args) => (cmd === "/home/sam/.local/share/vine-context/bin/vine" ? { status: 0, stdout: "0.2.0" } : query(cmd, args));
-    await f.run({ agents: "none" });
+    await f.run({ agents: "other" });
     expect(f.said.join("\n")).toContain('"command": "/home/sam/.local/share/vine-context/bin/vine"');
   });
 
@@ -361,14 +368,14 @@ describe("vine setup", () => {
       if (cmd === "npm") f.deps.query = async (c, a) => ({ status: 0, stdout: `${c} ${a.join(" ")}` === "/bin/vine --version" ? "0.2.0" : "" });
       return run(cmd, args, signal);
     };
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(f.ran).toEqual(["npm install -g vine-context@0.2.0"]);
     expect(step(r.steps, "vine").status).toBe("done");
   });
 
   it("won't take a TURN key without a terminal to type it in unseen", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", interactive: false, autostart: true });
-    const r = await f.run({ agents: "none", turn: "cloudflare" });
+    const r = await f.run({ agents: "other", turn: "cloudflare" });
     expect(f.cloudflare).toHaveLength(0);
     expect(step(r.steps, "turn")).toMatchObject({ status: "failed", detail: expect.stringContaining("vine turn set --provider cloudflare") });
     expect(r.exitCode).toBe(1);
@@ -376,7 +383,7 @@ describe("vine setup", () => {
 
   it("leaves autostart alone off macOS", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", platform: "linux" });
-    const r = await f.run({ agents: "none" });
+    const r = await f.run({ agents: "other" });
     expect(step(r.steps, "autostart").status).toBe("skipped");
     expect(f.ran).toEqual([]);
   });

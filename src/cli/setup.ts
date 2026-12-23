@@ -28,8 +28,8 @@ type TurnChoice = "cloudflare" | "custom" | "none";
 
 export interface SetupOptions {
   yes?: boolean;
-  /** Which agents to install the plugin for; none: no agent. Default: those found. */
-  agents?: Agent[] | "none";
+  /** Which agents to install the plugin for; other: no plugin, and the settings for any other agent. Default: those found. */
+  agents?: Agent[] | "other";
   turn?: TurnChoice;
   json?: boolean;
   dryRun?: boolean;
@@ -242,7 +242,7 @@ async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[], b
   if (dry) ui.line("info", "Dry run: this only looks, and changes nothing.");
 
   // 1. Look.
-  const wanted: Agent[] = o.agents === "none" ? [] : (o.agents ?? (["claude", "codex"] as Agent[]).filter((a) => d.which(a)));
+  const wanted: Agent[] = o.agents === "other" ? [] : (o.agents ?? (["claude", "codex"] as Agent[]).filter((a) => d.which(a)));
   const seen = await ui.working("Looking at what's already here", async () => {
     const path = d.which("vine");
     const [have, ...agents] = await Promise.all([
@@ -283,7 +283,7 @@ async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[], b
       commands: [["npm", ["install", "-g", `vine-context@${d.version}`]]],
     });
 
-  if (o.agents === "none") record({ step: "agents", status: "skipped", detail: "no agent (--agent none)" }, "");
+  if (o.agents === "other") record({ step: "agents", status: "skipped", detail: "no plugin (--agent other): add vine to your own agent with the lines at the end" }, "");
   else if (!wanted.length) record({ step: "agents", status: "skipped", detail: "no Claude Code or Codex found on your PATH: add vine to your own agent with the lines at the end" }, "No Claude Code or Codex here. The settings for other agents are at the end.");
   for (const { a, here, has, market } of seen.agents) {
     const { title, marketplaceAdd, install } = AGENTS[a];
@@ -476,7 +476,7 @@ async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[], b
     "  start a context called team-dinner",
     "",
     "To bring someone in, say: invite Sam",
-    ...(agents.length ? ["Using another agent too? Run: vine setup --agent none"] : []),
+    ...(agents.length ? ["", "Using Cursor or another agent too? See its settings:", "  vine setup --agent other"] : []),
   ]);
   return 0;
 }
@@ -587,7 +587,7 @@ async function realDeps(o: SetupOptions, ui: Ui): Promise<SetupDeps> {
   };
 }
 
-const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|none] [--turn cloudflare|custom|none] [--json] [--dry-run]
+const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|other] [--turn cloudflare|custom|none] [--json] [--dry-run]
   (or, before vine is installed: npx vine-context setup, or the installer in the README)
 
 Sets this machine up for Vine Context, and repairs it when run again:
@@ -596,7 +596,7 @@ the machine and the network, and offers autostart at login (macOS).
 
   --yes        take the default answer to every question (secrets are still typed, unseen)
   --agent      which agents get the plugin (comma-separated); default: those found.
-               none: no plugin, and print the settings for any other agent
+               other: no plugin, and print the settings for Cursor or any other agent
   --turn       set up a TURN server too: cloudflare, or custom for your own
   --json       print the steps' results as JSON on stdout (the rest goes to stderr)
   --dry-run    run the read-only checks only, and print what would be done`;
@@ -618,7 +618,8 @@ export async function setupCommand(args: string[]): Promise<number> {
     return 0;
   }
   const agentArg = values.agent as string | undefined;
-  const agents = agentArg === undefined ? undefined : agentArg === "none" ? ("none" as const) : (agentArg.split(",").map((s) => s.trim()) as Agent[]);
+  // "none" is what it was called before 0.6.
+  const agents = agentArg === undefined ? undefined : agentArg === "other" || agentArg === "none" ? ("other" as const) : (agentArg.split(",").map((s) => s.trim()) as Agent[]);
   const turn = values.turn as TurnChoice | undefined;
   if ((Array.isArray(agents) && agents.some((a) => !(a in AGENTS))) || (turn && !["cloudflare", "custom", "none"].includes(turn))) {
     console.error(SETUP_USAGE);
