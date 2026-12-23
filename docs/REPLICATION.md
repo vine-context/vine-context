@@ -321,6 +321,16 @@ Considered and not chosen:
   member can still read what is said in that room: who came back, and the
   network addresses offered to connect. They can't link, read changes, or
   cut a link.
+- **Someone removed while they were away** is told when they come back. An
+  admin's machine notes each removal it isn't sure was heard. Once every
+  member has the new secret it stays in the earlier room for that person, up
+  to 30 days from the removal, and sends nothing there unless they turn up.
+  They prove their key as a member does, are sent the removal and the changes
+  that show its author was an admin, and the link is closed: nothing else
+  that happened since is sent, and nothing they send is taken. A removal
+  counts as heard when their machine answers a ping sent after it. The others
+  are then told, over their links, so that they stop waiting too. They must
+  meet the machine of an admin their own copy knows.
 - **Two admins removing people while apart** each make a secret without
   knowing of the other's removal, so the later `rekey` names someone who has
   since turned out to be removed. Whenever the latest `rekey` names a
@@ -345,7 +355,8 @@ What keeps the mesh connected, and makes a failure visible:
 - Sharing is on by default and survives a restart; only
   `sharing` with the action `off` turns it off (`on` turns it back on).
 - Member links are pinged every 15 seconds; one that says nothing
-  for three pings is dropped and set up again through the room. A link that
+  for three pings is asked once more, then dropped after three more seconds
+  and set up again through the room: the pause may have been this machine's own. A link that
   never finishes connecting is dropped after 45 seconds, and a member whose
   links fail twice in a row is reported as unreachable, with advice about a
   TURN server (`src/p2p/mesh.ts`).
@@ -363,7 +374,7 @@ What keeps the mesh connected, and makes a failure visible:
 
 | What | Where |
 | --- | --- |
-| Real WebRTC between hosts in one process, with in-process signalling: join, sync both ways, Undo in the hold, offline catch-up, members syncing while the creator is away, roles and removal everywhere, three copies converging, the sync digest, sharing kept across a restart, one code for one machine, held writes surviving a restart, a silent link dropped by its pings and set up again, the group secret changing on removal (the old room falls silent, a member who was away is given the new secret, a wrong secret is ignored, two admins apart end on one secret), a new lane after fetching the graph again | `test/replica.test.ts` |
+| Real WebRTC between hosts in one process, with in-process signalling: join, sync both ways, Undo in the hold, offline catch-up, members syncing while the creator is away, roles and removal everywhere, three copies converging, the sync digest, sharing kept across a restart, one code for one machine, held writes surviving a restart, a silent link dropped by its pings and set up again, the group secret changing on removal (the old room falls silent, a member who was away is given the new secret, a wrong secret is ignored, two admins apart end on one secret), someone removed while offline or silent told when they are back and sent nothing else, a new lane after fetching the graph again | `test/replica.test.ts` |
 | A handshake passed along by someone in the middle who holds the group secret is refused | `test/handshake.test.ts` |
 | Applying in any order: a link or withdrawal that arrives before its claim, two withdrawals of one item, a change applied twice | `test/temporal-claims.test.ts` |
 | Membership in any order: removal against a role change, two role changes, a removed admin's later changes, the creator, two members taking one name. Backdated changes: a removed member's write and new lane, two admins removing at once, a removed admin's backdated and later-dated removals of their remover, removal by an admin who is not the creator, a demotion, a member added back | `test/members.test.ts` |
@@ -382,6 +393,9 @@ results are in [MEASURED.md](MEASURED.md).
 - **A removed member can still listen in the earlier room for a while**
   (section 7): until every member has the new secret, or 30 days. What they
   can read there is who came back and the network addresses offered.
+- **Someone removed while away may not hear of it** (section 7): if no
+  admin's machine is online when they are within 30 days, theirs just finds
+  nobody to sync with.
 - **A restored data folder can reuse a number.** A machine that goes back to
   an old copy of its data folder (a backup) looks the same as before, so it
   gets no new lane (section 5) and can give a change a number other members
