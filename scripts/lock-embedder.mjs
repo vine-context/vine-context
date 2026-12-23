@@ -26,8 +26,12 @@ import { embedderPins } from "./release-plan.mjs";
 const root = resolve(import.meta.dirname, "..");
 const lockFile = join(root, "package-lock.json");
 
-/** The npm that writes the lock: the one release.yml installs with, so the file keeps one format. */
-const NPM = "10.9.2";
+/**
+ * The npm that writes the lock. It has to leave every other entry as it is:
+ * npm 11 does, and npm 10 rewrites about twenty of them, which strayChanges
+ * refuses.
+ */
+const NPM = "11.21.3";
 
 const key = (name) => `node_modules/${name}`;
 
