@@ -11,7 +11,9 @@
 //   node scripts/lock-embedder.mjs           say which pinned packages the lock lacks; changes nothing
 //   node scripts/lock-embedder.mjs --write   add them to package-lock.json, once npm has every one
 //
-// It adds nothing while npm lacks a pinned package, and exits 1 if npm changed
+// npm can take a few minutes to serve a package it has just been given, so
+// --write waits up to 10 minutes for the ones that are not there yet. It adds
+// nothing while npm lacks a pinned package, and exits 1 if npm changed
 // anything in the lock besides the embedder entries. In GitHub Actions it sets
 // the step outputs `changed` (whether package-lock.json was written) and
 // `version` (the versions added, joined by "-").
@@ -32,6 +34,9 @@ const lockFile = join(root, "package-lock.json");
  * refuses.
  */
 const NPM = "11.21.3";
+
+/** How often --write looks for a package npm lacks, 30 seconds apart: 10 minutes. */
+const WAITS = 21;
 
 const key = (name) => `node_modules/${name}`;
 
@@ -77,9 +82,17 @@ async function main() {
   const beforeText = readFileSync(lockFile, "utf8");
   const before = JSON.parse(beforeText);
 
-  const published = [];
-  for (const pin of unlocked(pins, before)) if (await onNpm(pin)) published.push(`${pin.name}@${pin.version}`);
-  const plan = lockPlan({ pins, lock: before, onNpm: published });
+  let plan;
+  for (let attempt = 1; ; attempt++) {
+    const published = [];
+    for (const pin of unlocked(pins, before)) if (await onNpm(pin)) published.push(`${pin.name}@${pin.version}`);
+    plan = lockPlan({ pins, lock: before, onNpm: published });
+    if (!plan.wait || !write || attempt === WAITS) break;
+    console.log(`wait  ${plan.wait}. Looking again in 30 seconds.`);
+    await sleep(30_000);
+  }
+  // Said as a warning in a run: the job passes, and the lock may still need its entries.
+  if (plan.wait && write && process.env.GITHUB_ACTIONS) console.log(`::warning title=Lock file not updated::${plan.wait}. If this run published them, update the lock file by hand (docs/RELEASING.md).`);
   if (plan.ok || plan.wait) {
     console.log(`${plan.ok ? "ok   " : "wait "} ${plan.ok ?? plan.wait}`);
     return output(false);
