@@ -380,7 +380,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry (or GitHub, after the installer) whether a newer release is out | Off: it asks once a day, and tells your agent when one is |
 | `VINE_HOOKS` | `quiet`: no reminder beside each prompt (the session briefing and others' news stay) · `off`: the hooks say nothing | On |
 | `VINE_HOLD_MS` | How long a write waits on this machine, so Undo can remove it, before it is sent | `10000` (10 seconds) |
-| `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Four public relays |
+| `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Five public relays |
 | `VINE_ICE` | STUN and TURN servers, comma-separated; replaces the defaults and the `vine turn` setting | Google's and Cloudflare's STUN |
 | `VINE_TURN_PASSWORD` | The TURN server's password, when it was saved with `--store env` | None |
 | `VINE_CLOUDFLARE_TURN_SECRET` | The Cloudflare TURN key's secret, when it was saved with `--store env` | None |
