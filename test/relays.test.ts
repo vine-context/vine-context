@@ -206,4 +206,36 @@ describe("the rooms of earlier secrets", () => {
     const zed = net.start(away1);
     await waitFor(() => old.some((p) => net.linked(p, zed)), "zed to be found in the earlier room");
   });
+
+  // Someone removed while away still holds the earlier secret, and only an admin's machine can tell them.
+  for (const quiet of [false, true])
+    it(`have an admin there for someone removed${quiet ? ", without a word when it is kept only for them" : ", before anyone who volunteers"}`, async () => {
+      const before = groupLink("g-relays", Buffer.alloc(32, 9));
+      const now = groupLink("g-relays", Buffer.alloc(32, 5), true);
+      net = new Net("g-relays", TIMES);
+      const gone = net.admit("zed");
+      const told: string[] = [];
+      const admin = net.admit("ana");
+      const isAdmin = (key: string) => key === admin.publicKey;
+      const farewell = (key: string) => (key === gone.publicKey ? [{ id: "removal", text: "zed was removed" } as any] : undefined);
+      const ana = net.start(admin, { isAdmin, farewell, onTold: (key) => void told.push(key) });
+      const rest = names.slice(1, 5).map((x) => net.join(x, { isAdmin, volunteer: () => true }));
+      const ps = [ana, ...rest];
+      await waitFor(() => all(ps) && there(ps).length === 2, "two at the relays");
+      net.members.delete(gone.publicKey);
+      ana.mesh.setGroup(now, [{ ...before, quiet }]);
+      for (const p of rest) p.mesh.setGroup(now, quiet ? [] : [before]);
+      const wanted = quiet ? 1 : 2;
+      await waitFor(() => ps.filter((p) => p.onRelay(before)).length === wanted && ana.onRelay(before), "the admin to keep the earlier room");
+      await waitFor(() => !ana.onRelay(now), "volunteers to greet in the new room");
+      ana.relayed.out.length = 0;
+      await sleep(800);
+      if (quiet) expect(ana.relayed.out).toEqual([]);
+
+      const zed = net.start(gone, { group: before });
+      await waitFor(() => told.includes(gone.publicKey), "zed to be told");
+      expect([...zed.held.keys()]).toEqual(["removal"]);
+      // They were let link only for that.
+      for (const p of ps) expect(p.mesh.present()).not.toContain(gone.publicKey);
+    });
 });

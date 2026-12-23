@@ -32,7 +32,7 @@ import { repeatNote, type Repeat } from "../core/repeats.js";
 import { autoShare } from "../core/paths.js";
 import { InviteDesk, type Admission, type Newcomer } from "../p2p/invites.js";
 import { b64u, formatCode, unb64u, type Link } from "../p2p/link.js";
-import { groupLink, Mesh, type MeshOptions } from "../p2p/mesh.js";
+import { groupLink, Mesh, type EarlierRoom, type MeshOptions } from "../p2p/mesh.js";
 import { lineReader, type Event, type Message, type Request } from "../p2p/protocol.js";
 import { prepareIce, resolveIce, storedIce, type IceSource } from "../p2p/ice.js";
 import { joinBlockedAdvice, unreachableAdvice } from "../p2p/advice.js";
@@ -75,19 +75,39 @@ export interface HostOptions {
   onStop?(): void;
 }
 
+/** `quiet`: every member has moved on, and only someone removed may still turn up in its room. */
+interface Earlier {
+  secret: string;
+  until: number;
+  quiet?: boolean;
+}
+
+interface Untold {
+  key: string;
+  /** The id of the change that removed them. */
+  removal: string;
+  until: number;
+}
+
 interface GroupInfo {
   id: string;
   name: string;
   /** The group secret in use on this machine, base64url. */
   secret: string;
   /** Earlier secrets whose rooms this machine still listens in, newest first, each until its time is up. */
-  previous?: { secret: string; until: number }[];
+  previous?: Earlier[];
+  /** Members removed who may not know it yet, on an admin's machine: it tells them if they turn up, until their time is up. */
+  untold?: Untold[];
+  /** Removals (by change id) known to have been heard by the one removed, passed on to members who link later. */
+  told?: { removal: string; until: number }[];
   /** This machine's lane for numbering its changes, if it fetched the graph again (see Change.lane). */
   lane?: string;
 }
 
-/** How long a machine stays in an earlier secret's room for members who haven't got the new one. */
+/** How long a machine stays in an earlier secret's room for members who haven't got the new one, or someone who hasn't heard they were removed. */
 const KEEP_EARLIER_MS = 30 * 24 * 3600_000;
+/** The most removals remembered as heard. */
+const MAX_TOLD = 100;
 
 /** The hash of a group secret, as a `rekey` change records it. */
 const commitOf = (secret: string): string => b64u(createHash("sha256").update(unb64u(secret)).digest());
@@ -514,6 +534,7 @@ export class Host {
           this.desk = undefined;
           this.broadcastLocal({ t: "evt", event: "removed", data: { by: this.members.displayName(c.author), at: c.at } });
         } else {
+          this.noteUntold(c);
           this.mesh?.drop(c.body.key, [c]);
           for (const inv of this.invites.revokeForKey(c.body.key, "removed")) this.desk?.revoke(inv.id);
         }
@@ -686,8 +707,79 @@ export class Host {
   }
 
   /** Earlier secrets whose rooms are still worth listening in. */
-  private earlier(): { secret: string; until: number }[] {
-    return (this.group.previous ?? []).filter((p) => p && typeof p.secret === "string" && p.until > Date.now());
+  private earlier(): Earlier[] {
+    const untold = this.untold().length > 0;
+    return (this.group.previous ?? []).filter((p) => p && typeof p.secret === "string" && p.until > Date.now() && (!p.quiet || untold));
+  }
+
+  /** The earlier rooms, as the mesh takes them. */
+  private earlierRooms(): EarlierRoom[] {
+    return this.earlier().map((p) => ({ ...this.roomOf(p.secret), quiet: p.quiet ?? false }));
+  }
+
+  // ---- Telling someone they were removed ----------------------------------
+
+  /** Those removed who may not know it yet. Someone added again since isn't one. */
+  private untold(): Untold[] {
+    return (this.group.untold ?? []).filter((u) => u && typeof u.key === "string" && u.until > Date.now() && this.members.get(u.key)?.removed_at);
+  }
+
+  private told(): { removal: string; until: number }[] {
+    return (this.group.told ?? []).filter((t) => t && typeof t.removal === "string" && t.until > Date.now());
+  }
+
+  /** Someone was removed: until they are known to have heard, this machine tells them if they turn up. Admins' machines only, so that not everyone waits. */
+  private noteUntold(removal: Change) {
+    const key = removal.body.key as string;
+    const until = Date.parse(removal.at) + KEEP_EARLIER_MS;
+    if (this.members.get(key)?.removed_at !== removal.at || !(until > Date.now()) || this.told().some((t) => t.removal === removal.id)) return;
+    if (this.members.roleAt(this.me, new Date().toISOString()) !== "admin") return;
+    this.group = { ...this.group, untold: [...this.untold().filter((u) => u.key !== key), { key, removal: removal.id, until }] };
+    writeGroup(this.o.dataDir, this.o.graph, this.group);
+  }
+
+  /** The one removed has heard: nobody need wait for them. */
+  private noteTold(removal: string) {
+    if (this.told().some((t) => t.removal === removal)) return;
+    this.group = {
+      ...this.group,
+      untold: this.untold().filter((u) => u.removal !== removal),
+      told: [...this.told(), { removal, until: Date.now() + KEEP_EARLIER_MS }].slice(-MAX_TOLD),
+    };
+    writeGroup(this.o.dataDir, this.o.graph, this.group);
+    this.leaveEarlier();
+  }
+
+  /** Someone removed was sent their removal, and answered after it. */
+  private heard(key: string) {
+    const removal = this.log.all().find((c) => c.kind === "remove_member" && c.body.key === key && c.at === this.members.get(key)?.removed_at);
+    if (!removal) return;
+    this.mesh?.shareTold([removal.id]); // whichever machine they turned up at, the others needn't wait for them
+    this.noteTold(removal.id);
+  }
+
+  /**
+   * What tells a removed member so: their removal, and the changes that show
+   * whoever signed it was an admin, whom their copy may not know as one.
+   * Nothing else that happened since they were last here.
+   */
+  private farewell(key: string): Change[] | undefined {
+    if (!this.untold().some((u) => u.key === key)) return undefined;
+    const all = this.log.all();
+    const out = new Set(all.filter((c) => c.kind === "remove_member" && c.body.key === key));
+    const vouched = new Set<string>();
+    const vouch = (author: string) => {
+      if (vouched.has(author)) return;
+      vouched.add(author);
+      for (const c of all) {
+        const about = (c.kind === "add_member" || c.kind === "set_role") && c.body.key === author;
+        if (!about && !(c.kind === "pq_key" && c.author === author)) continue;
+        out.add(c);
+        vouch(c.author);
+      }
+    };
+    for (const c of [...out]) vouch(c.author);
+    return [...out];
   }
 
   /** Is this machine's secret the one the log says the group uses? */
@@ -726,7 +818,7 @@ export class Host {
   private setRooms() {
     this.mesh?.setGroup(
       this.roomOf(this.group.secret),
-      this.earlier().map((p) => this.roomOf(p.secret)),
+      this.earlierRooms(),
     );
   }
 
@@ -753,15 +845,23 @@ export class Host {
     this.noteMoved(from);
   }
 
-  /** A member is known to hold the secret in use. Once every member does, the earlier rooms are left. */
+  /** A member is known to hold the secret in use. */
   private noteMoved(key: string) {
     if (!this.secretInUse()) return;
     this.moved.add(key);
-    if (!this.earlier().length) return;
-    if (!this.members.current().every((m) => m.key === this.me || this.moved.has(m.key))) return;
-    this.group = { ...this.group, previous: [] };
+    this.leaveEarlier();
+  }
+
+  /** Leaves the earlier rooms once every member holds the secret in use, or falls quiet in them while someone removed is still to be told. */
+  private leaveEarlier() {
+    const previous = this.group.previous ?? [];
+    if (!previous.length || !this.secretInUse()) return;
+    const waiting = this.untold().length > 0;
+    const everyone = previous.every((p) => p.quiet) || this.members.current().every((m) => m.key === this.me || this.moved.has(m.key));
+    if (!everyone || (waiting && previous.every((p) => p.quiet))) return;
+    this.group = { ...this.group, previous: waiting ? this.earlier().map((p) => ({ ...p, quiet: true })) : [] };
     writeGroup(this.o.dataDir, this.o.graph, this.group);
-    this.say("every member has the new group secret: left the earlier room");
+    this.say(waiting ? "every member has the new group secret: staying in the earlier room only to tell someone they were removed" : "every member has the new group secret: left the earlier room");
     this.setRooms();
   }
 
@@ -997,12 +1097,13 @@ export class Host {
     void prepareIce(ice); // fetch minted TURN credentials now, before the first link wants them
     this.mesh = new Mesh({
       group: this.roomOf(this.group.secret),
-      previous: this.earlier().map((p) => this.roomOf(p.secret)),
+      previous: this.earlierRooms(),
       graphId: this.group.id,
       identity: this.identity,
       signal,
       ice,
       isMember: (key) => this.members.isMember(key),
+      isAdmin: (key) => this.members.roleAt(key, new Date().toISOString()) === "admin",
       pqKeys: (key) => this.members.pqKeys(key).map((k) => k.key),
       myJoin: () => this.log.all().find((c) => c.kind === "add_member" && c.body.key === this.me),
       have: () => this.log.have(),
@@ -1018,6 +1119,11 @@ export class Host {
       // Only a secret the group changed to is passed on: the first one came with the join.
       secretFor: (key) => (this.members.rekey && this.secretInUse() && this.members.mayHoldSecret(key) ? this.group.secret : undefined),
       onSecret: (secret, from) => this.onSecret(secret, from),
+      farewell: (key) => this.farewell(key),
+      onTold: (key) => this.heard(key),
+      told: () => this.told().map((t) => t.removal),
+      // In its turn: the removal it is about may still be going in.
+      onToldBy: (removals) => void this.serial(async () => removals.forEach((id) => this.noteTold(id))),
       onSecretOk: (commit, from) => void (commit === this.members.rekey?.commit && this.noteMoved(from)),
       onLinked: (key, current) => void (current && this.noteMoved(key)),
       onHolds: (key) => this.noteMoved(key),

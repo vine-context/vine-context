@@ -127,11 +127,11 @@ export class Presence {
  * else, then browser tabs. Within each of those the order is a hash that
  * changes every (UTC) day, so the job moves around. A volunteer counts as one
  * only after `settleMs` online, so a machine that comes and goes doesn't keep
- * swapping the job.
+ * swapping the job. Members `first` picks out come before all of those.
  */
-export function rank(graphId: string, room: string, beats: Beat[], settleMs: number, now = Date.now()): Beat[] {
+export function rank(graphId: string, room: string, beats: Beat[], settleMs: number, now = Date.now(), first?: (key: string) => boolean): Beat[] {
   const day = new Date(now).toISOString().slice(0, 10);
-  const tier = (b: Beat) => (b.tab ? 2 : b.volunteer && now - b.up >= settleMs ? 0 : 1);
+  const tier = (b: Beat) => (b.tab ? 2 : b.volunteer && now - b.up >= settleMs ? 0 : 1) - (first?.(b.key) ? 3 : 0);
   return beats
     .filter((b) => b.can && !b.bye && b.rooms.includes(room))
     .map((b) => ({ b, tier: tier(b), draw: createHash("sha256").update(`vine-greeter:${graphId}:${day}:${b.key}`).digest("hex") }))

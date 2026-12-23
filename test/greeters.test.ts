@@ -85,6 +85,12 @@ describe("the ranking", () => {
     expect(back(SETTLE - 1)).toEqual(order([...others, beat(5)]));
   });
 
+  it("puts whoever a room needs most before volunteers", () => {
+    const beats = [beat(0, { volunteer: true }), beat(1), beat(2, { tab: true }), beat(3)];
+    const first = (key: string) => key === ids[2]!.publicKey || key === ids[3]!.publicKey;
+    expect(rank("g", "now", beats, SETTLE, NOW, first).map((b) => b.sid)).toEqual(["s3", "s2", "s0", "s1"]);
+  });
+
   it("leaves out whoever can't reach the relays, or doesn't hold the room's secret", () => {
     const beats = [beat(0, { can: false }), beat(1, { rooms: ["now", "before"] }), beat(2)];
     expect(order(beats).sort()).toEqual(["s1", "s2"]);
