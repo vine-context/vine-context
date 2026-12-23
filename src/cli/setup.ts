@@ -1,30 +1,27 @@
 // `vine setup` (advertised as `npx vine-context setup`): everything a new
-// machine needs, in one go, and safe to run again: each step looks at what's
-// already there first, and only does what's missing or broken.
+// machine needs, in one go, and safe to run again: it looks at what's already
+// there first, and only does what's missing or broken.
 //
-//   1. the global `vine` command (the plugin runs it)
-//   2. the plugin, for each agent found (Claude Code, Codex), and the lines
-//      to paste into any other MCP agent
-//   3. your display name
-//   4. the `vine doctor` checks
-//   5. the network: does it look like it needs TURN?
-//   6. TURN: Cloudflare's with a key on their account, your own, or none (the default)
-//   7. autostart at login (macOS)
+//   1. look: the global `vine` command (the plugin runs it), the agents here
+//      (Claude Code, Codex) and whether each has the plugin
+//   2. ask, all at once: your display name, whether to go ahead (or see the
+//      commands first), and autostart at login (macOS)
+//   3. do it, with no more questions
+//   4. check: the `vine doctor` checks, and whether the network allows direct
+//      connections. TURN is set up only if asked for (--turn), or repaired if
+//      it was set up and stopped working
+//   5. end on the one thing to do next
 //
-// Then a summary of the steps, the lines for other agents if none was set up,
-// and, last, what to do next. Ctrl-C at any question stops there.
-//
-// What it prints: a heading for each step ("Step 2 of 7: Your agents"), and
-// under it one line per result, each starting with a mark (✓ fine or done,
-// → would be done, – skipped, ! worth a look, ✗ failed). Explanations are
-// printed only where there is something to decide or fix. Every command it
-// runs is printed first. --dry-run runs only the read-only
-// checks, and prints what it would do instead of doing it.
+// What it prints is one line per result (src/cli/ui.ts draws them). What npm
+// and the agents print is kept back, and shown or saved only when they fail.
+// --dry-run runs only the read-only checks, and prints what it would do, with
+// the commands. Ctrl-C stops it anywhere, and it says what was already done.
 
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { bundleHome, installer } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
-import { Cancelled, type Prompter } from "./prompt.js";
+import { Cancelled, defaultsPrompter, type Prompter } from "./prompt.js";
+import type { Mark, Ui } from "./ui.js";
 
 type Agent = "claude" | "codex";
 type TurnChoice = "cloudflare" | "custom" | "none";
@@ -51,25 +48,22 @@ interface StepResult {
 interface RunResult {
   status: number | null;
   stdout: string;
+  /** Everything it printed, stdout and stderr together, in order. */
+  output?: string;
 }
 
 /** What the wizard touches outside itself, so tests can stand in for it. */
 export interface SetupDeps {
-  prompt: Prompter;
-  /** Human-readable output (stderr with --json). */
-  say(line: string): void;
-  /** Colour the marks and headings (a terminal that takes ANSI colours). */
-  colour?: boolean;
-  /** Words for the marks, not symbols (a terminal that may not draw them). */
-  plain?: boolean;
-  /** How wide to wrap text. */
-  width?: number;
+  /** Draws everything, and asks. */
+  ui: Ui;
   /** Path of a command on PATH, or undefined. */
   which(cmd: string): string | undefined;
   /** Runs a command quietly and returns its output (read-only queries). */
-  query(cmd: string, args: string[]): RunResult;
-  /** Runs a command that changes something, its output shown to the person. */
-  run(cmd: string, args: string[]): RunResult;
+  query(cmd: string, args: string[]): Promise<RunResult>;
+  /** Runs a command that changes something, and keeps what it prints. The signal stops it. */
+  run(cmd: string, args: string[], signal: AbortSignal): Promise<RunResult>;
+  /** Keeps a failed command's output, and returns the file's path (or nothing if it couldn't). */
+  keepLog(text: string): string | undefined;
   platform: NodeJS.Platform;
   dataDir: string;
   /** Run through npx (so `vine` may not be installed yet). */
@@ -108,8 +102,8 @@ const olderNote = (path: string, have: string) =>
  * PATH: this version's own, by its full path, if it answers with this
  * version; otherwise the one on the PATH, with a note that it's the old one.
  */
-function newerVine(d: SetupDeps, fresh: string, path: string, have: string): [string, string | undefined] {
-  if (fresh && d.query(fresh, ["--version"]).stdout.trim() === d.version) return [fresh, undefined];
+async function newerVine(d: SetupDeps, fresh: string, path: string, have: string): Promise<[string, string | undefined]> {
+  if (fresh && (await d.query(fresh, ["--version"])).stdout.trim() === d.version) return [fresh, undefined];
   return [path, olderNote(path, have)];
 }
 
@@ -128,48 +122,21 @@ function otherAgentLines(vine: string | undefined, note?: string): string[] {
   const [command, args] = vine ? [vine, ["mcp"]] : ["npx", ["-y", "vine-context", "mcp"]];
   const entry = ["{", '  "mcpServers": {', `    "vine-context": { "command": ${JSON.stringify(command)}, "args": ${JSON.stringify(args).replace(/,/g, ", ")} }`, "  }", "}"];
   return [
-    "  Vine works with any agent that can start a local MCP server.",
-    ...(vine ? [] : ["", "  vine isn't on your PATH, so these start it through npx. Once `vine` is on your PATH, `vine mcp` starts sooner."]),
-    ...(note ? ["", `  ${note}`] : []),
+    ...(vine ? [] : ["vine isn't on your PATH, so this starts it through npx. Once it is, `vine mcp` starts sooner.", ""]),
+    ...(note ? [note, ""] : []),
+    "Add this to your agent's MCP settings:",
     "",
-    "  Add this to the agent's MCP settings:",
+    ...entry.map((l) => `  ${l}`),
     "",
-    ...entry.map((l) => `      ${l}`),
+    "Or, where it asks for a command to run:",
     "",
-    "  Or, where it asks for a command to run:",
+    `  ${shown(command, args)}`,
     "",
-    `      ${shown(command, args)}`,
+    "Where each agent keeps its settings:",
+    `  ${OTHER_AGENTS_URL}`,
     "",
-    "  Where each agent keeps its settings:",
-    `      ${OTHER_AGENTS_URL}`,
   ];
 }
-
-/** Breaks text at spaces to fit `width`, every line starting with `indent`. */
-function wrap(text: string, indent: string, width: number): string[] {
-  const out: string[] = [];
-  for (const para of text.split("\n")) {
-    let line = "";
-    for (const word of para.split(" ")) {
-      if (line && indent.length + line.length + 1 + word.length > width) {
-        out.push(indent + line);
-        line = word;
-      } else line = line ? `${line} ${word}` : word;
-    }
-    out.push(indent + line);
-  }
-  return out;
-}
-
-const STEPS = 7;
-const MARKS: Record<StepStatus, { symbol: string; word: string; colour: string }> = {
-  ok: { symbol: "✓", word: "ok   ", colour: "32" },
-  done: { symbol: "✓", word: "done ", colour: "32" },
-  would: { symbol: "→", word: "would", colour: "36" },
-  skipped: { symbol: "–", word: "skip ", colour: "2" },
-  warn: { symbol: "!", word: "warn ", colour: "33" },
-  failed: { symbol: "✗", word: "FAIL ", colour: "31" },
-};
 
 const MARKETPLACE = "vine-context/vine-context";
 const PLUGIN = "vine-context@vine-context";
@@ -200,314 +167,345 @@ const INTERRUPTED = 130;
 
 export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: StepResult[]; exitCode: number }> {
   const steps: StepResult[] = [];
+  const busy: { doing?: string } = {};
   try {
-    return { steps, exitCode: await walkThrough(o, d, steps) };
+    return { steps, exitCode: await walkThrough(o, d, steps, busy) };
   } catch (e) {
     if (!(e instanceof Cancelled)) throw e;
-    // Ctrl-C at any question stops here: say what is already in place, and how to carry on.
-    const made = steps.filter((s) => s.status === "done").map((s) => `  - ${s.detail}`);
-    d.say(`\n\nStopped. ${made.length ? "These were already done, and stay:" : "Nothing was changed."}`);
-    for (const l of made) d.say(l);
-    d.say(`To carry on, run \`${again(d)}\`.`);
+    // Say what is already in place, and how to carry on.
+    const made = steps.filter((s) => s.status === "done").map((s) => `- ${s.detail}`);
+    const cut = busy.doing && `Stopped while ${busy.doing.charAt(0).toLowerCase()}${busy.doing.slice(1)}, which may be half done.`;
+    const said = made.length ? [`${cut ?? "Stopped."} These were already done, and stay:`, ...made] : [cut ?? "Stopped. Nothing was changed."];
+    d.ui.stopped([...said, `To carry on, run: ${again(d)}`].join("\n"));
     return { steps, exitCode: INTERRUPTED };
   }
 }
 
 /** The command that runs setup again. */
-const again = (d: SetupDeps) => (d.bundle ? "vine setup" : "npx vine-context setup");
+const again = (d: SetupDeps) => (d.bundle || (!d.viaNpx && d.which("vine")) ? "vine setup" : "npx vine-context setup");
 
-/** Goes through the steps, adding each result to `steps`. Returns the exit code. */
-async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[]): Promise<number> {
+/** "a", "a and b". */
+const both = (words: string[]) => words.join(" and ");
+
+/** Why npm couldn't install vine, and the way out, in place of npm's own page of errors. */
+function npmTrouble(output: string, d: SetupDeps): { what: string; fix: string } {
+  if (/\b(EACCES|EPERM)\b/.test(output))
+    return { what: "npm isn't allowed to write to its global folder", fix: `This is common when Node came from its own installer. Vine's installer brings its own Node and avoids it:\n\n  ${installer(d.platform)}` };
+  if (/\b(ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENETUNREACH)\b/.test(output)) return { what: "npm couldn't reach its registry", fix: `Check your connection, or npm's proxy setting, then run: ${again(d)}` };
+  if (/\b(ETARGET|E404)\b/.test(output)) return { what: `npm doesn't have vine-context ${d.version} yet`, fix: "It may still be publishing. Try again in a few minutes." };
+  const last = output.split("\n").map((l) => l.replace(/^npm (error|ERR!)\s*/, "").trim()).filter((l) => l && !/complete log of this run|_logs/.test(l)).at(-1);
+  return { what: "npm couldn't install the vine command", fix: `${last ? `${last}\n` : ""}Try it yourself to see more: npm install -g vine-context` };
+}
+
+/** Something to do, once the person agrees: `does` finishes the sentence "this adds …". */
+interface Job {
+  step: string;
+  doing: string;
+  does: string;
+  commands: [string, string[]][];
+}
+
+/** Looks, asks, does and checks, adding each result to `steps`. Returns the exit code. */
+async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[], busy: { doing?: string }): Promise<number> {
+  const { ui } = d;
   const dry = Boolean(o.dryRun);
-  const width = d.width ?? 88;
-  const paint = (code: string, text: string) => (d.colour ? `\x1b[${code}m${text}\x1b[0m` : text);
-  const mark = (status: StepStatus) => paint(MARKS[status].colour, d.plain ? MARKS[status].word : MARKS[status].symbol);
-  /** A line of explanation under a step's heading, wrapped. */
-  const note = (text: string) => {
-    for (const l of wrap(text, "    ", width)) d.say(l);
-  };
-  /** One result: its mark, then what happened, wrapped under itself. */
-  const result = (status: StepStatus, text: string) => {
-    const pad = " ".repeat((d.plain ? MARKS[status].word.length : 1) + 3);
-    // A sentence starts with a capital, except the command's own name.
-    const [head = "", ...rest] = wrap(/^vine\b/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1), pad, width);
-    d.say(`  ${mark(status)} ${head.slice(pad.length)}`);
-    for (const l of rest) d.say(l);
-  };
-  const record = (r: StepResult) => {
+  const MARK: Record<StepStatus, Mark> = { ok: "ok", done: "ok", would: "would", skipped: "skipped", warn: "warn", failed: "failed" };
+  /** Adds a result and shows it, in other words if `say` gives them (or not at all, if it's empty). */
+  const record = (r: StepResult, say = r.detail) => {
     steps.push(r);
-    result(r.status, r.detail);
+    // A sentence starts with a capital, except a command's own name.
+    if (say) ui.line(MARK[r.status], /^(vine|npm)\b/.test(say) ? say : say.charAt(0).toUpperCase() + say.slice(1));
   };
-  const heading = (n: number, title: string) => d.say(`\n${paint("1", `Step ${n} of ${STEPS}: ${title}`)}`);
-  /** Prints the command, then runs it (or, dry, doesn't). True if it ran and succeeded. */
-  const act = (cmd: string, args: string[], commands: string[]): boolean => {
-    const line = shown(cmd, args);
-    commands.push(line);
-    d.say(`    $ ${line}`);
-    if (dry) return true;
-    return d.run(cmd, args).status === 0;
+  /** Runs commands one after another until one fails. */
+  const run = async (commands: Job["commands"], signal: AbortSignal) => {
+    let output = "";
+    for (const [cmd, args] of commands) {
+      const r = await d.run(cmd, args, signal);
+      output += `$ ${shown(cmd, args)}\n${r.output ?? r.stdout}\n`;
+      if (r.status !== 0) return { ok: false, output };
+    }
+    return { ok: true, output };
+  };
+  const text = (commands: Job["commands"]) => commands.map(([c, a]) => shown(c, a));
+  const work = async (job: Job) => {
+    busy.doing = job.doing;
+    const r = await ui.working(job.doing, (signal) => run(job.commands, signal), text(job.commands));
+    busy.doing = undefined;
+    return r;
+  };
+  const logged = (output: string) => {
+    const file = d.keepLog(output);
+    return file ? `\n\nFull output: ${file}` : "";
   };
 
-  d.say(paint("1", `Vine Context setup ${d.version}`));
-  d.say(dry ? "Dry run: this only looks, and changes nothing." : "Seven steps. Each one checks what is already there and only fixes what is missing.");
+  ui.intro("Vine Context", d.version);
+  if (dry) ui.line("info", "Dry run: this only looks, and changes nothing.");
 
-  // 1. The global vine command.
-  heading(1, "The vine command");
-  // Which vine the lines for other agents name: the one on the PATH, unless an older vine comes first there.
-  let agentVine = d.which("vine");
-  let agentNote: string | undefined;
-  {
+  // 1. Look.
+  const wanted: Agent[] = o.agents === "none" ? [] : (o.agents ?? (["claude", "codex"] as Agent[]).filter((a) => d.which(a)));
+  const seen = await ui.working("Looking at what's already here", async () => {
     const path = d.which("vine");
-    const have = path ? d.query(path, ["--version"]).stdout.trim() : "";
-    const commands: string[] = [];
-    if (path && have && !older(have, d.version)) record({ step: "vine", status: "ok", detail: `vine ${have} is installed (${path})` });
-    else if (d.bundle) {
-      // The installer's vine: npm can't repair it, and may not be on this machine at all.
-      const win = d.platform === "win32";
-      const link = win ? `${d.bundle}\\bin` : `${d.bundle}/bin/vine`;
-      if (path) [agentVine, agentNote] = newerVine(d, win ? `${d.bundle}\\bin\\vine.cmd` : link, path, have);
-      record({
-        step: "vine",
-        status: "warn",
-        detail: path
-          ? `another vine comes first on your PATH (${path}, ${have || "unknown version"}), and it is older than this one (${d.version}). Remove it (\`npm uninstall -g vine-context\`, if npm installed it), or the plugin will keep running it`
-          : win
-            ? `vine isn't on your PATH, and the plugin needs it there. Run the installer again in PowerShell, which adds it to your user PATH (\`${installer(d.platform)}\`), or add ${link} to your PATH yourself, then open a new terminal`
-            : `vine isn't on your PATH, and the plugin needs it there. Run the installer again, which links it and says what to add to your PATH (\`${installer(d.platform)}\`), or link ${link} from a folder on your PATH`,
-      });
-    } else {
-      const why = path
-        ? `vine ${have || "(unknown version)"} is older than ${d.version}`
-        : `vine isn't installed globally${d.viaNpx ? " (this is a temporary npx copy)" : ""}, and the plugin needs it on your PATH`;
-      note(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
-      if (await d.prompt.confirm(`    Install vine-context ${d.version} globally with npm?`, true)) {
-        const ok = act("npm", ["install", "-g", `vine-context@${d.version}`], commands);
-        if (dry || !ok) record({ step: "vine", status: dry ? "would" : "failed", detail: dry ? `would install vine-context ${d.version}` : "npm install failed (see above)", commands });
-        else {
-          // npm can succeed and still leave vine out of reach: its global folder isn't on every PATH (nvm, a custom prefix).
-          const now = d.which("vine");
-          const nowHave = now ? d.query(now, ["--version"]).stdout.trim() : "";
-          if (!now) {
-            const folder = d.platform === "win32" ? "that folder" : "the bin folder inside it";
-            record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but vine still isn't on your PATH: npm's global folder isn't on it. \`npm prefix -g\` shows the folder: add ${folder} to your PATH, then open a new terminal`, commands });
-          } else if (nowHave && older(nowHave, d.version)) {
-            const prefix = d.query("npm", ["prefix", "-g"]).stdout.trim();
-            const fresh = prefix ? (d.platform === "win32" ? `${prefix}\\vine.cmd` : `${prefix}/bin/vine`) : "";
-            [agentVine, agentNote] = newerVine(d, fresh, now, nowHave);
-            record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but an older vine comes first on your PATH (${now}, ${nowHave}). Remove it, or put npm's global folder (\`npm prefix -g\`) ahead of it`, commands });
-          } else {
-            agentVine = now;
-            record({ step: "vine", status: "done", detail: `installed vine-context ${d.version}`, commands });
-          }
-        }
-      } else {
-        if (path) agentNote = olderNote(path, have);
-        record({ step: "vine", status: "skipped", detail: `not installed: run \`npm install -g vine-context\` before using the plugin` });
-      }
-    }
-  }
+    const [have, ...agents] = await Promise.all([
+      path ? d.query(path, ["--version"]).then((r) => r.stdout.trim()) : "",
+      ...wanted.map(async (a) => {
+        if (!d.which(a)) return { a, here: false, has: false, market: false };
+        const [plugins, markets] = await Promise.all([d.query(a, AGENTS[a].pluginList), d.query(a, AGENTS[a].marketplaceList)]);
+        return { a, here: true, has: AGENTS[a].installed(plugins.stdout), market: AGENTS[a].hasMarket(markets.stdout) };
+      }),
+    ]);
+    return { path, have, agents };
+  });
 
-  // 2. The plugin for each agent.
-  heading(2, "Your agents");
-  {
-    const wanted: Agent[] = o.agents === "none" ? [] : (o.agents ?? (["claude", "codex"] as Agent[]).filter((a) => d.which(a)));
-    if (o.agents === "none") record({ step: "agents", status: "skipped", detail: "no agent (--agent none)" });
-    else if (!wanted.length) record({ step: "agents", status: "skipped", detail: "no Claude Code or Codex found on your PATH: add vine to your own agent with the lines at the end" });
-    for (const a of wanted) {
-      const spec = AGENTS[a];
-      if (!d.which(a)) {
-        record({ step: `plugin:${a}`, status: "skipped", detail: `${spec.title} (\`${a}\`) isn't on your PATH` });
-        continue;
-      }
-      if (spec.installed(d.query(a, spec.pluginList).stdout)) {
-        record({ step: `plugin:${a}`, status: "ok", detail: `${spec.title}: the vine-context plugin is installed` });
-        continue;
-      }
-      const commands: string[] = [];
-      const needMarket = !spec.hasMarket(d.query(a, spec.marketplaceList).stdout);
-      note(`${spec.title} doesn't have the plugin yet.`);
-      if (!(await d.prompt.confirm(`    Install the plugin for ${spec.title}?`, true))) {
-        record({ step: `plugin:${a}`, status: "skipped", detail: `${spec.title}: not installed (\`${shown(a, spec.install)}\` installs it)` });
-        continue;
-      }
-      const ok = (!needMarket || act(a, spec.marketplaceAdd, commands)) && act(a, spec.install, commands);
-      record({
-        step: `plugin:${a}`,
-        status: dry ? "would" : ok ? "done" : "failed",
-        detail: dry ? `${spec.title}: would install the plugin` : ok ? `${spec.title}: plugin installed (restart ${spec.title} to load it)` : `${spec.title}: install failed (see above)`,
-        commands,
-      });
-    }
-  }
+  const jobs: Job[] = [];
+  /** Something only the person can finish, said again at the end. */
+  let left: string | undefined;
+  const { path, have } = seen;
+  // Which vine the settings for other agents name: the one on the PATH, unless an older vine comes first there.
+  let agentVine = path;
+  let agentNote: string | undefined;
+  if (path && have && !older(have, d.version)) record({ step: "vine", status: "ok", detail: `vine ${have} is installed (${path})` }, `vine ${have} is installed`);
+  else if (d.bundle) {
+    // The installer's vine: npm can't repair it, and may not be on this machine at all.
+    const win = d.platform === "win32";
+    const link = win ? `${d.bundle}\\bin` : `${d.bundle}/bin/vine`;
+    if (path) [agentVine, agentNote] = await newerVine(d, win ? `${d.bundle}\\bin\\vine.cmd` : link, path, have);
+    left = path
+      ? `Another vine comes first on your PATH (${path}, ${have || "unknown version"}), and it is older than this one (${d.version}). Remove it (\`npm uninstall -g vine-context\`, if npm installed it), or the plugin will keep running it.`
+      : win
+        ? `vine isn't on your PATH, and the plugin needs it there. Run the installer again in PowerShell, which adds it to your user PATH (\`${installer(d.platform)}\`), or add ${link} to your PATH yourself, then open a new terminal.`
+        : `vine isn't on your PATH, and the plugin needs it there. Run the installer again, which links it and says what to add to your PATH (\`${installer(d.platform)}\`), or link ${link} from a folder on your PATH.`;
+    record({ step: "vine", status: "warn", detail: left }, path ? "An older vine comes first on your PATH" : "vine isn't on your PATH yet");
+  } else
+    jobs.push({
+      step: "vine",
+      doing: path ? `Updating the vine command from ${have || "an unknown version"} to ${d.version}` : "Installing the vine command",
+      does: path ? "a newer vine command" : "the vine command",
+      commands: [["npm", ["install", "-g", `vine-context@${d.version}`]]],
+    });
 
-  // 3. Display name.
-  heading(3, "Your name");
-  {
-    const cur = d.name.current();
-    if (cur.source === "VINE_USER") record({ step: "name", status: "ok", detail: `${cur.name} (from VINE_USER)` });
+  if (o.agents === "none") record({ step: "agents", status: "skipped", detail: "no agent (--agent none)" }, "");
+  else if (!wanted.length) record({ step: "agents", status: "skipped", detail: "no Claude Code or Codex found on your PATH: add vine to your own agent with the lines at the end" }, "No Claude Code or Codex here. The settings for other agents are at the end.");
+  for (const { a, here, has, market } of seen.agents) {
+    const { title, marketplaceAdd, install } = AGENTS[a];
+    if (!here) record({ step: `plugin:${a}`, status: "skipped", detail: `${title} (\`${a}\`) isn't on your PATH` });
+    else if (has) record({ step: `plugin:${a}`, status: "ok", detail: `${title} has the Vine plugin` });
     else {
-      const from = { chosen: "set before", git: "from git", os: "from your computer account", login: "your login name", generated: "made up" }[cur.source] ?? cur.source;
-      // A found name is offered to keep or change; a guess is only the fallback, so ask for theirs.
-      const guessed = cur.source === "login" || cur.source === "generated";
-      const question = guessed ? `    Your name, as others will see it (Enter keeps ${cur.name}, ${from})` : `    The name others see you as (${from})`;
-      const name = (await d.prompt.ask(question, cur.name)).trim().slice(0, 60);
-      if (cur.source === "chosen" && name === cur.name) record({ step: "name", status: "ok", detail: `${name}` });
-      else if (!name) record({ step: "name", status: "skipped", detail: `kept ${cur.name}` });
-      // A kept guess isn't saved, so a better name found later (or given here next time) replaces it.
-      else if (guessed && name === cur.name) record({ step: "name", status: "skipped", detail: `using ${cur.name} for now (${from}); set your own with \`vine setup\`` });
-      else {
-        if (!dry) d.name.set(name);
-        record({ step: "name", status: dry ? "would" : "done", detail: dry ? `would save ${name} as your name` : `saved ${name} as your name` });
-      }
+      ui.line("ok", `Found ${title}`);
+      jobs.push({ step: `plugin:${a}`, doing: `Adding the plugin to ${title}`, does: `the ${title} plugin`, commands: [...(market ? [] : ([[a, marketplaceAdd]] as Job["commands"])), [a, install]] });
     }
   }
 
-  // 4. Doctor.
-  heading(4, "This machine");
+  // 2. Ask, all at once.
+  const cur = d.name.current();
+  // A guess is only a fallback, so it isn't saved when kept: a better name found later replaces it.
+  const guessed = cur.source === "login" || cur.source === "generated";
+  let name = cur.name;
+  if (cur.source !== "VINE_USER" && !dry)
+    name = (await ui.prompt.ask(guessed ? "Your name, as your team will see it" : "Your name, as your team sees it", cur.name)).trim().slice(0, 60) || cur.name;
+
+  const listed = () => jobs.flatMap((j) => text(j.commands));
+  let go = true;
+  if (jobs.length && !dry) {
+    const adds = `adds ${both([jobs.slice(0, -1).map((j) => j.does).join(", "), jobs.at(-1)!.does].filter(Boolean))}`;
+    const pick = await ui.prompt.choose("Set up Vine on this computer?", [{ label: "Yes, set it up", hint: adds }, "Show me the commands first", "Not now"], 0);
+    if (pick === 1) {
+      ui.line("info", ["This would run:", ...listed().map((c) => `  ${c}`)].join("\n"));
+      go = (await ui.prompt.choose("Run them?", ["Yes, set it up", "Not now"], 0)) === 0;
+    } else go = pick === 0;
+  }
+  if (!go) {
+    for (const j of jobs) record({ step: j.step, status: "skipped", detail: `not now (${text(j.commands).join(" && ")})` }, "");
+    ui.outro("Nothing was changed.");
+    ui.next(["Set it up any time:", "", `  ${again(d)}`]);
+    return 0;
+  }
+
+  const autostart: Job | undefined =
+    d.platform === "darwin" && !d.autostartOn() ? { step: "autostart", doing: "Turning on syncing at login", does: "syncing at login", commands: [[d.which("vine") ?? "vine", ["autostart", "on"]]] } : undefined;
+  const wantAutostart = autostart && (dry || (await ui.prompt.confirm("Keep shared contexts syncing after you restart this Mac?", true)));
+
+  // 3. Do it.
+  for (const j of jobs) {
+    const commands = text(j.commands);
+    if (dry) {
+      record({ step: j.step, status: "would", detail: `would add ${j.does}`, commands }, [`Would add ${j.does}`, ...commands.map((c) => `  ${c}`)].join("\n"));
+      continue;
+    }
+    const r = await work(j);
+    if (j.step === "vine") {
+      if (!r.ok) {
+        const { what, fix } = npmTrouble(r.output, d);
+        record({ step: "vine", status: "failed", detail: what, commands });
+        ui.detail(`${fix}${logged(r.output)}`);
+        // The plugin is no use without it, so there is nothing worth carrying on with.
+        ui.outro("Vine isn't set up yet.");
+        return 1;
+      }
+      // npm can succeed and still leave vine out of reach: its global folder isn't on every PATH (nvm, a custom prefix).
+      const now = d.which("vine");
+      const nowHave = now ? (await d.query(now, ["--version"])).stdout.trim() : "";
+      if (!now) {
+        left = `vine is installed, but your terminal can't find it: npm's global folder isn't on your PATH. \`npm prefix -g\` shows the folder: add ${d.platform === "win32" ? "that folder" : "the bin folder inside it"} to your PATH, then open a new terminal.`;
+        record({ step: "vine", status: "warn", detail: left, commands }, `vine ${d.version} installed, but it isn't on your PATH yet`);
+      } else if (nowHave && older(nowHave, d.version)) {
+        const prefix = (await d.query("npm", ["prefix", "-g"])).stdout.trim();
+        const fresh = prefix ? (d.platform === "win32" ? `${prefix}\\vine.cmd` : `${prefix}/bin/vine`) : "";
+        [agentVine, agentNote] = await newerVine(d, fresh, now, nowHave);
+        left = `An older vine comes first on your PATH (${now}, ${nowHave}). Remove it, or put npm's global folder (\`npm prefix -g\`) ahead of it.`;
+        record({ step: "vine", status: "warn", detail: left, commands }, `vine ${d.version} installed, but an older one comes first on your PATH`);
+      } else {
+        agentVine = now;
+        record({ step: "vine", status: "done", detail: `vine ${d.version} installed`, commands });
+      }
+    } else {
+      const { title } = AGENTS[j.step.slice("plugin:".length) as Agent];
+      record({ step: j.step, status: r.ok ? "done" : "failed", detail: r.ok ? `${title} plugin added` : `couldn't add the plugin to ${title}`, commands });
+      if (!r.ok) ui.detail(`Try it yourself to see why:\n${commands.map((c) => `  ${c}`).join("\n")}${logged(r.output)}`);
+    }
+  }
+
+  if (cur.source === "VINE_USER") record({ step: "name", status: "ok", detail: `${cur.name} (from VINE_USER)` }, `Your name is ${cur.name} (from VINE_USER)`);
+  else if (cur.source === "chosen" && name === cur.name) record({ step: "name", status: "ok", detail: name }, "");
+  else if (guessed && name === cur.name) record({ step: "name", status: "skipped", detail: `using ${name} for now; set your own with \`vine setup\`` }, dry ? "" : `You're ${name} for now. Run vine setup again to change it.`);
+  else if (dry) record({ step: "name", status: "would", detail: `would save ${name} as your name` });
+  else {
+    d.name.set(name);
+    record({ step: "name", status: "done", detail: `saved ${name} as your name` }, "");
+  }
+
+  if (d.platform !== "darwin") record({ step: "autostart", status: "skipped", detail: "autostart is for macOS; elsewhere run `vine up` from your login scripts" }, "");
+  else if (!autostart) record({ step: "autostart", status: "ok", detail: "contexts already sync after a restart" });
+  else if (!wantAutostart) record({ step: "autostart", status: "skipped", detail: "autostart off (`vine autostart on` turns it on)" }, "");
+  else {
+    // The global vine, not this (possibly npx) copy: the launch agent must outlive it.
+    const vine = d.which("vine");
+    autostart.commands = [[vine ?? "vine", ["autostart", "on"]]];
+    const commands = text(autostart.commands);
+    if (dry) record({ step: "autostart", status: "would", detail: "would turn autostart on", commands }, ["Would keep contexts syncing after a restart", ...commands.map((c) => `  ${c}`)].join("\n"));
+    else {
+      const r = vine ? await work(autostart) : { ok: false, output: "" };
+      record({ step: "autostart", status: r.ok ? "done" : "failed", detail: r.ok ? "contexts will sync after a restart" : "couldn't turn on syncing at login (`vine autostart on` tries again)", commands });
+    }
+  }
+
+  // 4. Check.
   {
-    const r = await d.doctor();
-    // Only the checks that have something to say: the ones that passed are counted below.
-    for (const c of r.checks) if (c.level !== "ok") result(c.level === "fail" ? "failed" : "warn", `${c.name}: ${c.detail}`);
+    const r = await ui.working("Checking this computer", () => d.doctor());
     const bad = r.checks.filter((c) => c.level === "fail");
-    const warned = r.checks.filter((c) => c.level === "warn").length;
     record(
       bad.length
         ? { step: "doctor", status: "failed", detail: `${bad.length} check(s) failed: ${bad.map((c) => c.name).join(", ")} (\`vine doctor\` shows them)` }
-        : { step: "doctor", status: "ok", detail: warned ? `the other ${r.checks.length - warned} checks passed` : `all ${r.checks.length} checks passed` },
+        : { step: "doctor", status: "ok", detail: "this computer can run Vine" },
     );
+    // Only the checks that have something to say.
+    for (const c of r.checks) if (c.level !== "ok") ui.line(c.level === "fail" ? "failed" : "warn", `${c.name}: ${c.detail}`);
   }
 
-  // 5. Network.
-  heading(5, "Your network");
-  let needsTurn = false;
-  {
-    const n = await d.network();
-    needsTurn = n.needsTurn;
-    note(n.summary);
-    record({
-      step: "network",
-      status: n.relaysUp === 0 ? "failed" : n.needsTurn ? "warn" : "ok",
-      detail: n.relaysUp === 0 ? "no Nostr relay reachable" : n.needsTurn ? "this network will likely need TURN" : "direct connections should work from here",
-    });
-  }
-
-  // 6. TURN.
-  heading(6, "A TURN server (only for networks that block direct connections)");
-  {
-    const explain = () =>
-      note(
-        "Vine connects members directly when it can. A TURN server relays the encrypted connection when it can't, and only one machine in a pair needs one. " +
-          "Changes are forwarded between members, so you need it only if you can reach no member at all.",
-      );
-    const s = d.turn.summary();
-    let choice: TurnChoice | undefined = o.turn;
-    let working = false;
-    if (s.source === "env") {
-      record({ step: "turn", status: "ok", detail: `VINE_ICE is set and replaces the TURN setting (${s.turn ?? "no TURN server"})` });
-      choice = "none";
-      working = true;
-    } else if (s.turn && !choice) {
-      const c = await d.turn.check();
-      if (c.ok) {
-        record({ step: "turn", status: "ok", detail: `${s.turn} is set and lent a relay address` });
-        working = true;
-      } else {
-        note(`${s.turn} is set, but it doesn't work: ${c.error}`);
-        choice = s.provider === "cloudflare" ? "cloudflare" : undefined; // repair it
-      }
-    }
-    if (!working) {
-      if (!choice) {
-        if (needsTurn) explain();
-        note(needsTurn ? "This network looks like it needs TURN. You can skip it now and add it when someone can't connect: `vine turn set --provider cloudflare`." : "This network looks fine without TURN. You can add it later with `vine turn set --provider cloudflare`.");
-        const i = await d.prompt.choose(
-          "    Set up TURN?",
-          ["Set up Cloudflare TURN (free for this use; your own Cloudflare account)", "Use my own TURN server", "Skip"],
-          2, // even when it's needed: TURN takes a Cloudflare account and a key, which Enter shouldn't walk anyone into
-        );
-        choice = (["cloudflare", "custom", "none"] as const)[i];
-      }
-      if (choice === "none") record({ step: "turn", status: needsTurn ? "warn" : "skipped", detail: needsTurn ? "no TURN server: some members may not be able to connect (`vine turn set --provider cloudflare` adds one)" : "no TURN server (not needed here)" });
-      else if (choice === "cloudflare") {
-        if (!dry && !d.prompt.interactive)
-          record({ step: "turn", status: "failed", detail: "Cloudflare TURN needs a terminal to type the key in unseen: run `vine turn set --provider cloudflare` in one" });
-        else {
-          const r = await d.turn.cloudflare({ dryRun: dry });
-          record(
-            dry
-              ? { step: "turn", status: "would", detail: "would set up Cloudflare TURN" }
-              : r.ok
-                ? { step: "turn", status: "done", detail: `Cloudflare TURN set up${r.created ? " (a new TURN key)" : ""}, and it lent a relay address (${r.relay})` }
-                : { step: "turn", status: "failed", detail: `Cloudflare TURN: ${r.error}` },
-          );
-        }
-      } else if (choice === "custom") {
-        if (dry) record({ step: "turn", status: "would", detail: "would ask for your TURN server, username and (unseen) password, save them, and test it" });
-        else {
-          const r = await d.turn.custom();
-          record(r.ok ? { step: "turn", status: "done", detail: `${r.label} set, and it lent a relay address (${r.relay})` } : { step: "turn", status: "failed", detail: `TURN server: ${r.error}` });
-        }
-      }
-    }
-  }
-
-  // 7. Autostart.
-  heading(7, "Syncing after a restart");
-  {
-    if (d.platform !== "darwin") record({ step: "autostart", status: "skipped", detail: "autostart is for macOS; elsewhere run `vine up` from your login scripts" });
-    else if (d.autostartOn()) record({ step: "autostart", status: "ok", detail: "`vine up` already runs at login" });
-    else if (await d.prompt.confirm("    Run `vine up` at login, so your shared contexts sync after a restart?", true)) {
-      const commands: string[] = [];
-      // The global vine, not this (possibly npx) copy: the launch agent must outlive it.
-      const vine = d.which("vine");
-      const ok = vine || dry ? act(vine ?? "vine", ["autostart", "on"], commands) : false;
-      record({ step: "autostart", status: dry ? "would" : ok ? "done" : "failed", detail: dry ? "would turn autostart on" : ok ? "autostart on" : "couldn't turn autostart on (is vine installed?)", commands });
-    } else record({ step: "autostart", status: "skipped", detail: "autostart off (`vine autostart on` turns it on)" });
-  }
-
-  // The summary: how the steps went, then what to do next.
-  const count = (...which: StepStatus[]) => steps.filter((s) => which.includes(s.status)).length;
-  const failed = count("failed");
-  const parts = [
-    [count("ok"), "already fine"],
-    [count("done"), "set up now"],
-    [count("would"), "would be set up"],
-    [count("skipped"), "skipped"],
-    [count("warn"), "worth a look"],
-    [failed, "failed"],
-  ] as const;
-  d.say(`\n${paint("1", "Summary")}`);
-  d.say(`  ${parts.filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ")}`);
-  for (const s of steps) if (s.status === "failed" || s.status === "warn") result(s.status, s.detail);
-  d.say(failed ? `  ${failed} step(s) need attention. Fix what they say, then run \`${again(d)}\` again.` : dry ? "  Dry run done: nothing was changed." : "  All set.");
-
-  const installed = steps.some((s) => s.step.startsWith("plugin:") && (s.status === "done" || s.status === "would"));
-  const hasAgent = steps.some((s) => s.step.startsWith("plugin:") && s.status !== "skipped");
-  // The next step comes last, where the eye lands. These lines are only for someone whose agent setup can't set up itself.
-  if (!hasAgent) {
-    d.say(`\n${paint("1", "Using another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)")}`);
-    for (const line of otherAgentLines(agentVine, agentNote)) d.say(line);
-  }
-
-  d.say(`\n${paint("1", "What to do next")}`);
-  const next = [
-    ...(installed ? ["Restart your agent, so it loads the plugin."] : []),
-    ...(hasAgent ? [] : ["Add vine to your agent (see “Using another agent” above), then restart it."]),
-    'Tell your agent: "start a context called team-dinner". It saves all claims and questions from the chat unless you give it a topic.',
-    'To bring someone in: "invite Sam". Send them the line it gives you.',
-  ];
-  next.forEach((line, i) => {
-    const [head = "", ...rest] = wrap(line, "     ", width);
-    d.say(`  ${i + 1}. ${head.trimStart()}`);
-    for (const l of rest) d.say(l);
+  const set = d.turn.summary();
+  const { n, turn } = await ui.working("Checking your network", async () => {
+    const [n, turn] = await Promise.all([d.network(), set.source !== "env" && set.turn && !o.turn ? d.turn.check() : undefined]);
+    return { n, turn };
   });
-  d.say("  To see an example first, with no agent: vine demo");
-  if (hasAgent) d.say("  Using another agent too? vine setup --agent none shows its settings.");
-  return failed ? 1 : 0;
+  const relayed = set.source === "env" ? Boolean(set.turn) : Boolean(turn?.ok);
+  if (n.relaysUp === 0)
+    record({ step: "network", status: "failed", detail: "no Nostr relay reachable" }, "Couldn't reach the servers that help members find each other.\nCheck your connection or firewall. vine doctor shows more.");
+  else if (!n.needsTurn) record({ step: "network", status: "ok", detail: "your network allows direct connections" });
+  else if (relayed) record({ step: "network", status: "ok", detail: "this network may block direct connections, and your TURN server covers that" });
+  else
+    record(
+      { step: "network", status: "warn", detail: "this network will likely need TURN" },
+      ["This network may block direct connections. Vine works, but you may need a relay to reach some people.", ...(o.turn && o.turn !== "none" ? [] : ["Set one up when you need it:", "  vine turn set --provider cloudflare"])].join("\n"),
+    );
+
+  // TURN: what was asked for, or a repair of what's there.
+  let choice = o.turn;
+  if (set.source === "env") {
+    record({ step: "turn", status: "ok", detail: `VINE_ICE is set and replaces the TURN setting (${set.turn ?? "no TURN server"})` });
+    choice = undefined;
+  } else if (turn?.ok) record({ step: "turn", status: "ok", detail: `${set.turn} is set and lent a relay address` }, "Your TURN server works");
+  else if (turn) {
+    if (set.provider === "cloudflare" && ui.prompt.interactive) {
+      ui.line("warn", `${set.turn} is set, but it doesn't work: ${turn.error}`);
+      choice = "cloudflare"; // repair it
+    } else record({ step: "turn", status: "warn", detail: `${set.turn} is set, but it doesn't work: ${turn.error}. \`vine turn set\` sets it again` });
+  } else if (!choice || choice === "none") {
+    record({ step: "turn", status: n.needsTurn ? "warn" : "skipped", detail: n.needsTurn ? "no TURN server: some members may not be able to connect (`vine turn set --provider cloudflare` adds one)" : "no TURN server (not needed here)" }, "");
+  }
+  if (choice === "cloudflare") {
+    if (!dry && !ui.prompt.interactive)
+      record({ step: "turn", status: "failed", detail: "Cloudflare TURN needs a terminal to type the key in unseen: run `vine turn set --provider cloudflare` in one" });
+    else {
+      const r = await d.turn.cloudflare({ dryRun: dry });
+      record(
+        dry
+          ? { step: "turn", status: "would", detail: "would set up Cloudflare TURN" }
+          : r.ok
+            ? { step: "turn", status: "done", detail: `Cloudflare TURN set up${r.created ? " (a new TURN key)" : ""}, and it lent a relay address (${r.relay})` }
+            : { step: "turn", status: "failed", detail: `Cloudflare TURN: ${r.error}` },
+      );
+    }
+  } else if (choice === "custom") {
+    if (dry) record({ step: "turn", status: "would", detail: "would ask for your TURN server, username and (unseen) password, save them, and test it" });
+    else {
+      const r = await d.turn.custom();
+      record(r.ok ? { step: "turn", status: "done", detail: `${r.label} set, and it lent a relay address (${r.relay})` } : { step: "turn", status: "failed", detail: `TURN server: ${r.error}` });
+    }
+  }
+
+  // 5. The one thing to do next.
+  const failed = steps.filter((s) => s.status === "failed").length;
+  if (dry) {
+    ui.outro("Nothing was changed.");
+    ui.next(["To set it up:", "", `  ${again(d)}`]);
+    return failed ? 1 : 0;
+  }
+  if (failed) {
+    ui.outro(failed === 1 ? "Almost there. One thing needs fixing first." : `Almost there. ${failed} things need fixing first.`);
+    ui.next([...(left ? [left, ""] : []), "Do what it says above, then run:", "", `  ${again(d)}`]);
+    return 1;
+  }
+  const titles = (which: StepStatus[]) => steps.filter((s) => s.step.startsWith("plugin:") && which.includes(s.status)).map((s) => AGENTS[s.step.slice("plugin:".length) as Agent].title);
+  const fresh = titles(["done"]);
+  const agents = titles(["done", "ok"]);
+  ui.outro(left ? "One step left." : "Vine is ready.");
+  ui.next([
+    ...(left ? [left, ""] : []),
+    ...(agents.length ? [] : otherAgentLines(agentVine, agentNote)),
+    !agents.length ? "Then restart your agent and tell it:" : fresh.length ? `Restart ${both(fresh)}, then say:` : `In ${agents.join(" or ")}, say:`,
+    "",
+    "  start a context called team-dinner",
+    "",
+    "To bring someone in, say: invite Sam",
+    ...(agents.length ? ["Using another agent too? Run: vine setup --agent none"] : []),
+  ]);
+  return 0;
 }
 
-async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
-  const [{ defaultDataDir }, identity, ice, { existsSync }, { homedir }, { join, delimiter }] = await Promise.all([
+/** Starts a command without blocking, so a spinner can turn meanwhile, and gathers what it prints. Asks nothing: there is no terminal for it. */
+function start(cmd: string, args: string[], signal: AbortSignal): Promise<RunResult> {
+  return new Promise((done) => {
+    // npm, claude and codex are .cmd files on Windows, which only a shell can start.
+    const shell = process.platform === "win32";
+    const child = spawn(shell && cmd.includes(" ") ? `"${cmd}"` : cmd, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      shell,
+      signal,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes" },
+    });
+    let stdout = "";
+    let output = "";
+    child.stdout.setEncoding("utf8").on("data", (t: string) => {
+      stdout += t;
+      output += t;
+    });
+    child.stderr.setEncoding("utf8").on("data", (t: string) => (output += t));
+    child.on("error", (e) => done({ status: null, stdout, output: `${output}${e.message}\n` }));
+    child.on("close", (status) => done({ status, stdout, output }));
+  });
+}
+
+async function realDeps(o: SetupOptions, ui: Ui): Promise<SetupDeps> {
+  const [{ defaultDataDir }, identity, ice, { existsSync, mkdtempSync, writeFileSync }, { homedir, tmpdir }, { join, delimiter }] = await Promise.all([
     import("../core/graph.js"),
     import("../core/identity.js"),
     import("../p2p/ice.js"),
@@ -516,8 +514,7 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
     import("node:path"),
   ]);
   const dataDir = defaultDataDir();
-  const out = o.json ? process.stderr : process.stdout;
-  const say = (l: string) => out.write(`${l}\n`);
+  const { prompt } = ui;
   const which = (cmd: string) => {
     for (const dir of (process.env.PATH ?? "").split(delimiter)) {
       // npx (npm exec) puts its throwaway install, and the project's, first on PATH: those aren't installed.
@@ -530,21 +527,18 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
     return undefined;
   };
   return {
-    prompt,
-    say,
-    colour: Boolean(out.isTTY) && !process.env.NO_COLOR && process.env.TERM !== "dumb",
-    // The old Windows console may not draw the marks; Windows Terminal does.
-    plain: process.platform === "win32" && !process.env.WT_SESSION,
-    width: Math.max(60, Math.min(out.columns ?? 88, 100)),
+    ui,
     which,
-    query: (cmd, args) => {
-      const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
-      return { status: r.status, stdout: r.stdout ?? "" };
-    },
-    run: (cmd, args) => {
-      // Output goes to the person (stderr with --json, so stdout stays JSON).
-      const r = spawnSync(cmd, args, { stdio: ["inherit", o.json ? 2 : "inherit", "inherit"], shell: process.platform === "win32" });
-      return { status: r.status, stdout: "" };
+    query: (cmd, args) => start(cmd, args, AbortSignal.timeout(30_000)),
+    run: start,
+    keepLog: (text) => {
+      try {
+        const file = join(mkdtempSync(join(tmpdir(), "vine-setup-")), "setup.log");
+        writeFileSync(file, text, { mode: 0o600 });
+        return file;
+      } catch {
+        return undefined;
+      }
     },
     platform: process.platform,
     dataDir,
@@ -569,17 +563,17 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
       check: () => ice.checkStoredTurn(dataDir),
       cloudflare: async ({ dryRun }) => {
         const { setupCloudflare } = await import("./cloudflare-setup.js");
-        return setupCloudflare({ dataDir, prompt, say: (l) => say(`    ${l}`), dryRun });
+        return setupCloudflare({ dataDir, prompt, say: (l) => ui.detail(l), dryRun });
       },
       custom: async () => {
         const { keychainTool } = await import("../core/secret.js");
         try {
-          const where = await prompt.ask("    TURN server (host or host:port)");
+          const where = await prompt.ask("TURN server (host or host:port)");
           const { host, port } = ice.parseHostPort(where);
-          const username = await prompt.ask("    Username");
-          const transport = (["udp", "tcp", "tls"] as const)[await prompt.choose("    How is it reached?", ["UDP (usual)", "TCP", "TLS"], 0)];
+          const username = await prompt.ask("Username");
+          const transport = (["udp", "tcp", "tls"] as const)[await prompt.choose("How is it reached?", ["UDP (usual)", "TCP", "TLS"], 0)];
           const store = keychainTool() ? "keychain" : "file";
-          const password = await prompt.hidden(`    Password for ${username} on ${host} (typed unseen)`);
+          const password = await prompt.hidden(`Password for ${username} on ${host} (typed unseen)`);
           const t = ice.saveTurn(dataDir, { host, port, username, transport, store, password });
           const c = await ice.checkStoredTurn(dataDir);
           return { ...c, label: `${t.host}:${t.port} (${t.transport})` };
@@ -598,12 +592,12 @@ const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|none] [--tu
 
 Sets this machine up for Vine Context, and repairs it when run again:
 installs the vine command and your agents' plugin, confirms your name, checks
-the machine and the network, sets up TURN if the network needs it, and offers
-autostart at login (macOS).
+the machine and the network, and offers autostart at login (macOS).
 
   --yes        take the default answer to every question (secrets are still typed, unseen)
-  --agent      which agents get the plugin (comma-separated); default: those found
-  --turn       cloudflare, custom or none, instead of asking
+  --agent      which agents get the plugin (comma-separated); default: those found.
+               none: no plugin, and print the settings for any other agent
+  --turn       set up a TURN server too: cloudflare, or custom for your own
   --json       print the steps' results as JSON on stdout (the rest goes to stderr)
   --dry-run    run the read-only checks only, and print what would be done`;
 
@@ -631,12 +625,15 @@ export async function setupCommand(args: string[]): Promise<number> {
     return 2;
   }
   const o: SetupOptions = { yes: Boolean(values.yes), agents, turn, json: Boolean(values.json), dryRun: Boolean(values["dry-run"]) };
-  const { terminalPrompter, defaultsPrompter } = await import("./prompt.js");
-  const prompt = o.yes ? defaultsPrompter(terminalPrompter()) : terminalPrompter();
-  const deps = await realDeps(o, prompt);
+  const { terminalUi } = await import("./ui.js");
+  const ui = await terminalUi({ stderr: o.json });
+  if (o.yes) ui.prompt = defaultsPrompter(ui.prompt);
+  const deps = await realDeps(o, ui);
   try {
     const r = await runSetup(o, deps);
     if (o.json) console.log(JSON.stringify({ version: deps.version, dryRun: Boolean(o.dryRun), steps: r.steps }, null, 2));
+    // Stopped: whatever was still running doesn't hold the terminal.
+    if (r.exitCode === INTERRUPTED) process.exit(INTERRUPTED);
     return r.exitCode;
   } catch (e) {
     console.error((e as Error).message);

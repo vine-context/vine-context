@@ -6,13 +6,16 @@
 
 import { createInterface } from "node:readline";
 
+/** One of the answers to choose from; the hint says more about it. */
+export type Choice = string | { label: string; hint?: string };
+
 export interface Prompter {
   /** A free-text answer; empty takes the default. */
   ask(question: string, def?: string): Promise<string>;
   /** Typed unseen. */
   hidden(question: string): Promise<string>;
   /** One of the choices by number; empty takes the default (0-based). */
-  choose(question: string, choices: string[], def?: number): Promise<number>;
+  choose(question: string, choices: Choice[], def?: number): Promise<number>;
   confirm(question: string, def?: boolean): Promise<boolean>;
   readonly interactive: boolean;
 }
@@ -114,7 +117,7 @@ export function terminalPrompter(): Prompter {
     },
     hidden: (q) => readHidden(`${q}: `),
     async choose(q, choices, def = 0) {
-      process.stderr.write(`${q}\n${choices.map((c, i) => `  ${i + 1}) ${c}${i === def ? "  (default)" : ""}`).join("\n")}\n`);
+      process.stderr.write(`${q}\n${choices.map((c, i) => `  ${i + 1}) ${typeof c === "string" ? c : c.hint ? `${c.label} (${c.hint})` : c.label}${i === def ? "  (default)" : ""}`).join("\n")}\n`);
       for (;;) {
         const a = (await line(`Choose 1-${choices.length} [${def + 1}]: `)).trim();
         if (!a) return def;

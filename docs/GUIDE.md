@@ -26,7 +26,7 @@ Back to the [README](../README.md).
 
 ## Install
 
-The install commands are in the [README's quick start](../README.md#quick-start), and its [seven steps](../README.md#what-setup-does) are listed there. Under each step, setup prints one line per result, starting with a mark: `✓` already fine or set up now, `→` would be done (a dry run), `–` skipped, `!` worth a look, `✗` failed. It explains a step only where there is something to decide or fix, and prints every command before running it.
+The install commands are in the [README's quick start](../README.md#quick-start), and [what setup does](../README.md#what-setup-does) is listed there. It prints one line per result: `◆` done or already fine, `▲` worth a look, `■` failed, `○` skipped. Where a terminal can't draw those, and in a pipe or CI, each line starts with a word instead: `ok`, `note`, `FAIL`, `skip`, or `plan` in a dry run. What npm and your agent print is kept back: if one of them fails, setup says why in a line or two, and where it saved the full output.
 
 Run it again at any time: it only fixes what's missing or broken. Its options are under [Settings](#settings). Once `vine` is installed, `vine setup` is the same command.
 
@@ -192,11 +192,11 @@ Probably not. Here is how two machines connect, and where TURN comes in.
 5. **Only one machine in a pair needs one.** If either side has a TURN server, that pair can connect.
 6. **You only need it when you can reach no member at all.** Changes are forwarded from member to member, so if you're linked to anyone in a context, everyone's changes still reach you.
 
-**How you'll know.** `vine setup` and `vine doctor` check the network and say *"this network will likely need TURN"* when STUN gets no answer over UDP, or when the two STUN servers see different public ports. When members are found but can't be connected to, Vine says so in plain words, in the terminal, in `vine status` and in your agent's next sync notice:
+**How you'll know.** `vine setup` and `vine doctor` check the network and say so when STUN gets no answer over UDP, or when the two STUN servers see different public ports. When members are found but can't be connected to, Vine says so in plain words, in the terminal, in `vine status` and in your agent's next sync notice:
 
 > Found Sam's machine, but your networks wouldn't allow a direct connection. A TURN server can carry the connection… Run `vine turn set --provider cloudflare`.
 
-**Setting one up.** `vine setup` does it for you, or run `vine turn set --provider cloudflare` on its own. Cloudflare Realtime TURN is free for the first 1,000 GB each month (then $0.05 per GB), and Vine's traffic is tiny. It runs on your own Cloudflare account: Vine ships no shared key. You choose one of two ways:
+**Setting one up.** Run `vine turn set --provider cloudflare`, or `vine setup --turn cloudflare` to do it as part of setup. Cloudflare Realtime TURN is free for the first 1,000 GB each month (then $0.05 per GB), and Vine's traffic is tiny. It runs on your own Cloudflare account: Vine ships no shared key. You choose one of two ways:
 
 - **Let Vine create the key.** Make an API token with the *Realtime Admin* (or *Calls Write*) permission, and type your account id and the token, unseen. Vine creates a TURN key named after this machine and then forgets the token.
 - **Create the key yourself** in the dashboard (Realtime → TURN Server), and type its id and secret, unseen.
@@ -361,7 +361,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 
 | Command | Options |
 |---|---|
-| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found); `none` also prints the settings for other agents · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
+| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found); `none` also prints the settings for other agents · `--turn cloudflare` or `custom` sets up a TURN server too · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
 | `vine demo` | `--pace SECONDS` between steps (default 3; `0` plays it all at once) · `--join` meets through the public Nostr relays and prints a join code for your own agent · `--port N` for the browser page · `--no-open` doesn't open the browser · `--verbose` |
 
 **Environment variables**
