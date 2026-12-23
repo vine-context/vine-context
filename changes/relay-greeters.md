@@ -9,5 +9,6 @@ Every member's machine used to stay connected to the public Nostr relays the who
 - **The greeters change daily,** and the next in line steps up when one goes offline. Everyone goes back to the relays when they have no links.
 - **Volunteer an always-on machine** with `vine greeter on --context <name>`, or by asking your agent. It is picked first. The relays see its IP address for as long as it greets.
 - **"Online" now includes members this machine has no direct link to,** in groups too large for everyone to be linked.
+- **A clearer Settings tab** in the contexts panel: short rows in sections, switches where there were buttons, details closed until you ask, and the steps for adding a TURN server.
 
 Members on earlier versions still sync with this one. They stay at the relays until they update. `VINE_GREETERS=off` keeps a machine there too.
