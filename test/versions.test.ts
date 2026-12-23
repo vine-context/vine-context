@@ -4,7 +4,7 @@
 // copy edited by hand or a new one nobody added to that script.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -311,6 +311,14 @@ describe("a plugin and a vine command of different versions", () => {
     expect(stale.level).toBe("warn");
     expect(stale.detail).toMatch(/Codex's vine-context plugin is 0\.0\.10/);
     expect(stale.detail).not.toMatch(/Claude Code's/);
+
+    // A plugin newer than vine is worth a warning only if vine has something to update to.
+    claude("99.0.0");
+    rmSync(join(home, ".codex"), { recursive: true });
+    const ahead = async (latest: string) => (await runDoctor({ checks: ["agent plugin"], env: {}, home, fetchLatest: async () => latest })).checks[0]!;
+    expect(await ahead(version)).toMatchObject({ level: "ok", detail: expect.stringContaining("isn't out yet") });
+    expect(await ahead("99.0.0")).toMatchObject({ level: "warn", detail: expect.stringContaining("Update vine") });
+    claude(version);
 
     // Both the same as vine: fine.
     mkdirSync(join(codex, version, ".codex-plugin"), { recursive: true });

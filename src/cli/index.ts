@@ -343,7 +343,7 @@ async function turn(args: string[]): Promise<number> {
           console.error(TURN_USAGE);
           return 2;
         }
-        const [{ setupCloudflare }, { terminalPrompter }] = await Promise.all([import("./cloudflare-setup.js"), import("./prompt.js")]);
+        const [{ setupCloudflare }, { Cancelled, terminalPrompter }] = await Promise.all([import("./cloudflare-setup.js"), import("./prompt.js")]);
         const r = await setupCloudflare({
           dataDir,
           prompt: terminalPrompter(),
@@ -352,7 +352,14 @@ async function turn(args: string[]): Promise<number> {
           accountId: values.account,
           ...(values.account ? { via: "token" as const } : values["key-id"] ? { via: "key" as const } : {}),
           store: values.store as "keychain" | "env" | undefined,
+        }).catch((e) => {
+          if (e instanceof Cancelled) return undefined;
+          throw e;
         });
+        if (!r) {
+          console.log("\nStopped. No TURN server was set.");
+          return 130;
+        }
         if (!r.ok) {
           console.log(`FAIL  ${r.error}`);
           return 1;

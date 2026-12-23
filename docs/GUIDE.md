@@ -125,7 +125,7 @@ codex plugin add vine-context@vine-context
 
 #### Other MCP agents
 
-Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
+Any agent that can start a local MCP server over stdio can use the tools without the plugin. The command it starts is `vine mcp`. `vine setup --agent none` prints it with the full path to `vine`, which a desktop app needs when it can't see your shell's PATH (`which vine` finds it; `where vine` on Windows).
 
 Agents with a command for it:
 
@@ -361,7 +361,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 
 | Command | Options |
 |---|---|
-| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found) · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
+| `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found); `none` also prints the settings for other agents · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
 | `vine demo` | `--pace SECONDS` between steps (default 3; `0` plays it all at once) · `--join` meets through the public Nostr relays and prints a join code for your own agent · `--port N` for the browser page · `--no-open` doesn't open the browser · `--verbose` |
 
 **Environment variables**

@@ -8,10 +8,11 @@
 //   3. your display name
 //   4. the `vine doctor` checks
 //   5. the network: does it look like it needs TURN?
-//   6. TURN: Cloudflare's (default when needed), your own, or none
+//   6. TURN: Cloudflare's with a key on their account, your own, or none (the default)
 //   7. autostart at login (macOS)
 //
-// Then a summary of the steps, and what to do next.
+// Then a summary of the steps, the lines for other agents if none was set up,
+// and, last, what to do next. Ctrl-C at any question stops there.
 //
 // What it prints: a heading for each step ("Step 2 of 7: Your agents"), and
 // under it one line per result, each starting with a mark (✓ fine or done,
@@ -23,7 +24,7 @@
 import { spawnSync } from "node:child_process";
 import { bundleHome, installer } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
-import type { Prompter } from "./prompt.js";
+import { Cancelled, type Prompter } from "./prompt.js";
 
 type Agent = "claude" | "codex";
 type TurnChoice = "cloudflare" | "custom" | "none";
@@ -180,8 +181,29 @@ const AGENTS: Record<Agent, { title: string; marketplaceList: string[]; marketpl
   },
 };
 
+/** Exit code for Ctrl-C, as shells give it. */
+const INTERRUPTED = 130;
+
 export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: StepResult[]; exitCode: number }> {
   const steps: StepResult[] = [];
+  try {
+    return { steps, exitCode: await walkThrough(o, d, steps) };
+  } catch (e) {
+    if (!(e instanceof Cancelled)) throw e;
+    // Ctrl-C at any question stops here: say what is already in place, and how to carry on.
+    const made = steps.filter((s) => s.status === "done").map((s) => `  - ${s.detail}`);
+    d.say(`\n\nStopped. ${made.length ? "These were already done, and stay:" : "Nothing was changed."}`);
+    for (const l of made) d.say(l);
+    d.say(`To carry on, run \`${again(d)}\`.`);
+    return { steps, exitCode: INTERRUPTED };
+  }
+}
+
+/** The command that runs setup again. */
+const again = (d: SetupDeps) => (d.bundle ? "vine setup" : "npx vine-context setup");
+
+/** Goes through the steps, adding each result to `steps`. Returns the exit code. */
+async function walkThrough(o: SetupOptions, d: SetupDeps, steps: StepResult[]): Promise<number> {
   const dry = Boolean(o.dryRun);
   const width = d.width ?? 88;
   const paint = (code: string, text: string) => (d.colour ? `\x1b[${code}m${text}\x1b[0m` : text);
@@ -370,15 +392,15 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
     if (!working) {
       if (!choice) {
         if (needsTurn) explain();
-        note(needsTurn ? "This network looks like it needs TURN." : "This network looks fine without TURN. You can add it later with `vine turn set --provider cloudflare`.");
+        note(needsTurn ? "This network looks like it needs TURN. You can skip it now and add it when someone can't connect: `vine turn set --provider cloudflare`." : "This network looks fine without TURN. You can add it later with `vine turn set --provider cloudflare`.");
         const i = await d.prompt.choose(
           "    Set up TURN?",
           ["Set up Cloudflare TURN (free for this use; your own Cloudflare account)", "Use my own TURN server", "Skip"],
-          needsTurn ? 0 : 2,
+          2, // even when it's needed: TURN takes a Cloudflare account and a key, which Enter shouldn't walk anyone into
         );
         choice = (["cloudflare", "custom", "none"] as const)[i];
       }
-      if (choice === "none") record({ step: "turn", status: needsTurn ? "warn" : "skipped", detail: needsTurn ? "no TURN server: members on stricter networks may not connect" : "no TURN server (not needed here)" });
+      if (choice === "none") record({ step: "turn", status: needsTurn ? "warn" : "skipped", detail: needsTurn ? "no TURN server: some members may not be able to connect (`vine turn set --provider cloudflare` adds one)" : "no TURN server (not needed here)" });
       else if (choice === "cloudflare") {
         if (!dry && !d.prompt.interactive)
           record({ step: "turn", status: "failed", detail: "Cloudflare TURN needs a terminal to type the key in unseen: run `vine turn set --provider cloudflare` in one" });
@@ -430,15 +452,20 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   d.say(`\n${paint("1", "Summary")}`);
   d.say(`  ${parts.filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ")}`);
   for (const s of steps) if (s.status === "failed" || s.status === "warn") result(s.status, s.detail);
-  const again = d.bundle ? "vine setup" : "npx vine-context setup";
-  d.say(failed ? `  ${failed} step(s) need attention. Fix what they say, then run \`${again}\` again.` : dry ? "  Dry run done: nothing was changed." : "  All set.");
+  d.say(failed ? `  ${failed} step(s) need attention. Fix what they say, then run \`${again(d)}\` again.` : dry ? "  Dry run done: nothing was changed." : "  All set.");
 
   const installed = steps.some((s) => s.step.startsWith("plugin:") && (s.status === "done" || s.status === "would"));
   const hasAgent = steps.some((s) => s.step.startsWith("plugin:") && s.status !== "skipped");
+  // The next step comes last, where the eye lands. These lines are only for someone whose agent setup can't set up itself.
+  if (!hasAgent) {
+    d.say(`\n${paint("1", "Using another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)")}`);
+    for (const line of otherAgentLines(d.which("vine"))) d.say(line);
+  }
+
   d.say(`\n${paint("1", "What to do next")}`);
   const next = [
     ...(installed ? ["Restart your agent, so it loads the plugin."] : []),
-    ...(hasAgent ? [] : ["Add vine to your agent (see “Using another agent” below), then restart it."]),
+    ...(hasAgent ? [] : ["Add vine to your agent (see “Using another agent” above), then restart it."]),
     'Tell your agent: "start a context called team-dinner". It saves all claims and questions from the chat unless you give it a topic.',
     'To bring someone in: "invite Sam". Send them the line it gives you.',
   ];
@@ -448,10 +475,8 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
     for (const l of rest) d.say(l);
   });
   d.say("  To see an example first, with no agent: vine demo");
-
-  d.say(`\n${paint("1", "Using another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)")}`);
-  for (const line of otherAgentLines(d.which("vine"))) d.say(line);
-  return { steps, exitCode: failed ? 1 : 0 };
+  if (hasAgent) d.say("  Using another agent too? vine setup --agent none shows its settings.");
+  return failed ? 1 : 0;
 }
 
 async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
@@ -532,6 +557,7 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
           const c = await ice.checkStoredTurn(dataDir);
           return { ...c, label: `${t.host}:${t.port} (${t.transport})` };
         } catch (e) {
+          if (e instanceof Cancelled) throw e;
           return { ok: false, error: (e as Error).message };
         }
       },

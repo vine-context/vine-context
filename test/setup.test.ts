@@ -2,6 +2,7 @@
 // changes nothing; commands are printed before they run.
 
 import { describe, expect, it } from "vitest";
+import { Cancelled } from "../src/cli/prompt.js";
 import { older, runSetup, type SetupDeps, type SetupOptions } from "../src/cli/setup.js";
 
 interface World {
@@ -142,12 +143,18 @@ describe("vine setup", () => {
     expect(step(r.steps, "turn").status).toBe("done");
   });
 
-  it("offers Cloudflare TURN as the default when the network needs it", async () => {
+  it("says when the network needs TURN, but doesn't set it up unless asked: Enter skips", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", needsTurn: true, autostart: true });
     const r = await f.run({ agents: "none" });
     expect(f.said.join("\n")).toContain("This network looks like it needs TURN.");
-    expect(f.cloudflare).toHaveLength(1);
+    expect(f.cloudflare).toHaveLength(0);
     expect(step(r.steps, "network").status).toBe("warn");
+    expect(step(r.steps, "turn")).toMatchObject({ status: "warn", detail: expect.stringContaining("vine turn set --provider cloudflare") });
+    expect(r.exitCode).toBe(0);
+    // Choosing it sets it up.
+    const g = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", needsTurn: true, autostart: true, choose: [0] });
+    await g.run({ agents: "none" });
+    expect(g.cloudflare).toHaveLength(1);
   });
 
   it("--turn none is respected even when TURN looks needed, and says so", async () => {
@@ -157,12 +164,46 @@ describe("vine setup", () => {
     expect(step(r.steps, "turn")).toMatchObject({ status: "warn" });
   });
 
+  it("Ctrl-C stops at once, whatever was being asked, and says what was already done", async () => {
+    const f = fake({ onPath: { claude: "/bin/claude", vine: "/bin/vine" }, vineVersion: "0.2.0", autostart: true });
+    f.deps.turn.cloudflare = async () => {
+      throw new Cancelled();
+    };
+    const r = await f.run({ turn: "cloudflare" });
+    const said = f.said.join("\n");
+    expect(r.exitCode).toBe(130);
+    expect(step(r.steps, "turn")).toBeUndefined();
+    expect(said).toMatch(/Stopped\. These were already done, and stay:\n  - Claude Code: plugin installed/);
+    expect(said).not.toContain("Step 7");
+    expect(said).not.toContain("Summary");
+
+    const g = fake({ onPath: {} });
+    g.deps.prompt.confirm = async () => {
+      throw new Cancelled();
+    };
+    expect((await g.run()).exitCode).toBe(130);
+    expect(g.said.join("\n")).toContain("Nothing was changed.");
+  });
+
+  it("ends on what to do next, and leaves out other agents' settings when it set one up", async () => {
+    const f = fake({ onPath: { claude: "/bin/claude", vine: "/bin/vine" }, vineVersion: "0.2.0", autostart: true });
+    await f.run();
+    const said = f.said.join("\n");
+    expect(said).not.toContain("mcpServers");
+    expect(said.slice(said.indexOf("What to do next"))).toContain("Restart your agent");
+    const g = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.2.0", autostart: true });
+    await g.run();
+    const other = g.said.join("\n");
+    expect(other.indexOf("mcpServers")).toBeGreaterThan(0);
+    expect(other.indexOf("mcpServers")).toBeLessThan(other.indexOf("What to do next"));
+  });
+
   it("a dry run runs nothing and saves nothing, but lists what it would run", async () => {
     const f = fake({ onPath: { claude: "/bin/claude", codex: "/bin/codex" }, needsTurn: true });
     const r = await f.run({ dryRun: true });
     expect(f.ran).toEqual([]);
     expect(f.named).toEqual([]);
-    expect(f.cloudflare).toEqual([{ dryRun: true }]);
+    expect(f.cloudflare).toEqual([]);
     expect(r.steps.flatMap((s) => s.commands ?? [])).toEqual([
       "npm install -g vine-context@0.2.0",
       "claude plugin marketplace add vine-context/vine-context",

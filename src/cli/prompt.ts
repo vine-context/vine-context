@@ -17,6 +17,13 @@ export interface Prompter {
   readonly interactive: boolean;
 }
 
+/** Ctrl-C (or Ctrl-D) at a question: the person wants to stop, whatever was being asked. */
+export class Cancelled extends Error {
+  constructor() {
+    super("Cancelled.");
+  }
+}
+
 /** Lines of piped stdin, read as they're asked for. */
 class Lines {
   private buf: string[] = [];
@@ -58,7 +65,7 @@ function line(question: string): Promise<string> {
       resolve(a);
     });
     rl.on("close", () => {
-      if (!answered) reject(new Error("Cancelled."));
+      if (!answered) reject(new Cancelled());
     });
   });
 }
@@ -89,7 +96,7 @@ export function readHidden(question: string): Promise<string> {
     const onData = (buf: Buffer) => {
       for (const ch of buf.toString("utf8")) {
         if (ch === "\r" || ch === "\n") return done(() => resolve(typed.trim()));
-        if (ch === "\u0003") return done(() => reject(new Error("Cancelled.")));
+        if (ch === "\u0003") return done(() => reject(new Cancelled()));
         if (ch === "\u007f" || ch === "\b") typed = typed.slice(0, -1);
         else typed += ch;
       }

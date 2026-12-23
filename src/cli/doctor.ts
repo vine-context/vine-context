@@ -72,8 +72,16 @@ export async function runDoctor(
     });
   }
   // The plugin runs whatever `vine` is on the PATH, so the two can be different versions.
-  await check("agent plugin", () => {
+  await check("agent plugin", async () => {
     const plugins = installedPlugins(o.env, o.home);
+    // The plugin comes from the repository, which is a release ahead while that release is being
+    // built: with nothing newer to update vine to, there is nothing to warn about.
+    const newest = plugins.map((p) => p.version).sort(compareVersions).at(-1);
+    if (newest && compareVersions(newest, pkg.version) > 0 && plugins.every((p) => compareVersions(p.version, pkg.version) >= 0) && !updateCheckOff(o.env)) {
+      const { defaultDataDir } = await import("../core/graph.js");
+      const latest = await latestRelease({ dataDir: defaultDataDir(), current: pkg.version, env: o.env, fresh: true, fetchLatest: o.fetchLatest });
+      if (latest && compareVersions(latest, pkg.version) <= 0) return `${plugins.map((p) => `${p.agent} ${p.version}`).join(", ")}: the next release, which isn't out yet. vine ${pkg.version} is the latest until then`;
+    }
     if (!plugins.length) return "none found for Claude Code or Codex (`vine setup` installs it)";
     const wrong = plugins.map((p) => versionMismatch(p.version, pkg.version, p.agent)).filter(Boolean);
     if (wrong.length) throw new Warn(wrong.join(" "));
