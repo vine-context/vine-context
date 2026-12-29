@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "mcpName": "io.github.vine-context/vine-context",
   "description": "Vine Context. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
@@ -68,7 +68,7 @@
     "@clack/prompts": "^1.9.0",
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/ext-apps": "2.2.0",
-    "@squonkstack/ui": "2.3.0",
+    "@squonkstack/ui": "2.6.0",
     "@types/node": "^26.6.10",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

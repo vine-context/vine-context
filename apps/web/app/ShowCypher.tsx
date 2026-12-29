@@ -103,7 +103,7 @@ export function ShowCypherDialog({ open, onClose, vine, context }: { open: boole
 
   const current = got?.key === key ? got : undefined;
   return (
-    <Modal className="vine-modal" open={open} onClose={onClose} title="Show the Cypher" size="lg">
+    <Modal open={open} onClose={onClose} title="Show the Cypher" size="lg">
       <VStack gap="md">
         <Text tone="secondary">
           {context} is a Relate graph inside this browser tab. Pick a question: Relate answers it here, with the Cypher below. Agents ask the same questions through tools that run these queries, so they never write Cypher themselves.

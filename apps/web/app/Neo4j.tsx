@@ -128,7 +128,7 @@ export function Neo4jDialog({ open, onClose, vine, context }: { open: boolean; o
   };
 
   return (
-    <Modal className="vine-modal"
+    <Modal
       open={open}
       onClose={onClose}
       title="View in Neo4j Browser"
