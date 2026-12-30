@@ -71,7 +71,7 @@ export interface LinkLimits {
   max: number;
   /** With this many it asks for no more introductions, which leaves room for members who arrive. */
   enough: number;
-  /** Links a greeter keeps free for whoever arrives, by letting go of members who have plenty. */
+  /** Links kept free for whoever arrives: members who have plenty aren't given them, and a greeter lets go of such members to free them. */
   spare: number;
   /** How many links are plenty. */
   plenty: number;
@@ -664,6 +664,17 @@ export class Mesh {
     }
   }
 
+  /** The latest beat of a session that has links enough without this machine. Someone arriving has none. */
+  private wellLinked(sid: string, key: string | undefined): Beat | undefined {
+    const b = key === undefined ? undefined : this.presence.get(key);
+    return b?.sid === sid && b.links >= this.limits.plenty ? b : undefined;
+  }
+
+  /** Is there no place here for a link to this session? The last few are only for those who need one. */
+  private isFull(sid: string, key: string | undefined): boolean {
+    return this.links.size >= this.limits.max - (this.wellLinked(sid, key) ? this.limits.spare : 0);
+  }
+
   /** One of the two let the other go to make room, and they still have links enough. */
   private isSpared(key: string): boolean {
     const until = this.spared.get(key);
@@ -857,6 +868,9 @@ export class Mesh {
       const same = this.links.get(m.from);
       if (same && (same.state === "active" || Date.now() - same.lastHeard < 20_000)) return;
       if (same) this.close(same, "stale");
+      // Both have links enough, and one has no place for another: an offer would only hold a place that someone arriving needs.
+      const theirs = this.wellLinked(m.from, m.key);
+      if (theirs && (this.isFull(m.from, m.key) || (this.active().length >= this.limits.plenty && theirs.links >= this.limits.max - this.limits.spare))) return;
       if (!this.makeWayFor(m.key, m.from)) return;
       if (this.myKey < m.key) return this.offer(m.from, m.key, room, via);
       // They make the offer: make sure they've heard of us.
@@ -909,8 +923,8 @@ export class Mesh {
   }
 
   private newLink(them: string, room: Room, via: string | undefined, initiator: boolean, key?: string): PeerLink | undefined {
-    if (this.links.size >= this.limits.max) {
-      this.log(`ignoring ${them}: ${this.limits.max} links already`);
+    if (this.isFull(them, key)) {
+      this.log(`ignoring ${them}: ${this.links.size} links already`);
       return undefined;
     }
     const pc = new nodeDataChannel.PeerConnection(`vine-mesh-${this.me}-${them}`, rtcConfig(this.o.ice));
@@ -954,6 +968,9 @@ export class Mesh {
       // Relays can drop messages: resend until answered.
       const retry = setInterval(() => {
         if (l.answer || this.links.get(them) !== l || this.stopped) return clearInterval(retry);
+        // They left the relays meanwhile, and won't hear it there: `meet` asks again through someone linked to them, if it is still wanted.
+        const b = this.presence.get(key);
+        if (via === undefined && b?.sid === them && !b.open.includes(room.id)) return this.close(l, "they left the relays");
         void this.say(msg, room, via);
       }, 3000);
       retry.unref();
@@ -980,7 +997,11 @@ export class Mesh {
     await prepareIce(this.o.ice);
     if (this.stopped || this.links.has(m.from) || !this.rooms.includes(room) || !this.makeWayFor(m.key, m.from)) return;
     const l = this.newLink(m.from, room, via, false, m.key);
-    if (!l) return;
+    if (!l) {
+      // Said, so their offer doesn't hold a place there until it times out. Someone arriving isn't told: they keep trying, and get the next place.
+      if (offerId !== undefined && this.wellLinked(m.from, m.key)) await this.say({ type: "gone", from: this.me, to: m.from, offer: offerId }, room, via);
+      return;
+    }
     l.offerId = offerId;
     l.pc.onDataChannel((dc) => this.attach(l, new FramedChannel(dc)));
     try {

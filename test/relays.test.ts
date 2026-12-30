@@ -135,6 +135,25 @@ describe("a group with more members than one machine links to", () => {
     await waitFor(() => late.held.size === 2, "someone late to get in and catch up");
     expect(Math.max(...ps.map((p) => p.mesh.online().length))).toBeLessThanOrEqual(5);
   }, 60_000);
+
+  it("keeps places free at the greeters, however long nobody needs them", async () => {
+    net = new Net("g-relays", { ...TIMES, limits: { max: 5, enough: 3, spare: 1, plenty: 2 } });
+    const ps: Peer[] = [];
+    for (let i = 0; i < 10; i++) {
+      ps.push(net.join(`m${i}`));
+      const p = ps.at(-1)!;
+      if (i) await waitFor(() => p.mesh.online().some((l) => l.state === "active"), `member ${i} to get in`);
+    }
+    // Links being set up take a place too: two full machines must not hold one for each other.
+    const free = () => there(ps).length >= 2 && there(ps).every((p) => p.mesh.online().length <= 4);
+    await waitFor(() => ps.every((p) => p.mesh.present().length === 9) && there(ps).length === 2 && free(), "the greeters to have a place free");
+    let taken = 0;
+    for (let i = 0; i < 60; i++) {
+      if (!free()) taken++;
+      await sleep(50);
+    }
+    expect(taken).toBeLessThan(10);
+  }, 60_000);
 });
 
 describe("who is counted on to greet", () => {

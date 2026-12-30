@@ -395,7 +395,11 @@ with it in `src/p2p/mesh.ts` (`tend`).
   Admins come first there, since only an admin's machine tells someone they
   were removed. In a room kept only for that, nobody says hello.
 - **Room for arrivals.** A greeter with more than 26 links lets go of members
-  who have at least 8.
+  who have at least 8. The last
+  four places on any machine are only for members short of links: a machine
+  with enough isn't given one, and is told so with `gone`, so its offer
+  doesn't hold a place at its own end until it times out. An offer to someone
+  who has since left the relays is dropped for the same reason.
 - **A split** can't be ranked away, since neither half sees the other. Each
   half has its own two greeters, who meet in the room, and the halves join up
   again.
