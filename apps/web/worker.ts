@@ -128,7 +128,7 @@ async function start(name: string, ice: Ice | undefined = defaultIce) {
   if (hosts.has(name)) return info(name);
   // Relate's OPFS database opens async and vine opens its store synchronously: so, first.
   await prepareStore(storeDir(name), storeName(name), new URL("./relate_bg.wasm", self.location.href));
-  const options: HostOptions = { dataDir: DATA, graph: name, idleSeconds: 0, signal: nostrSignaller, log: (m) => log(name, m) };
+  const options: HostOptions = { dataDir: DATA, graph: name, idleSeconds: 0, tab: true, signal: nostrSignaller, log: (m) => log(name, m) };
   if (ice?.servers) options.ice = Object.assign(() => ({ servers: ice.servers as never, ...(ice.policy ? { policy: ice.policy } : {}) }), {});
   const host = await Host.start(options);
   const local = await LocalHost.connect(host.socket);

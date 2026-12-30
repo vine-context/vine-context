@@ -18,7 +18,6 @@ import { Card } from "@squonkstack/ui/card";
 import { Cluster } from "@squonkstack/ui/cluster";
 import { Code } from "@squonkstack/ui/code";
 import { Divider } from "@squonkstack/ui/divider";
-import { Grid } from "@squonkstack/ui/grid";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import {
@@ -42,6 +41,7 @@ import {
 import { IconButton } from "@squonkstack/ui/icon-button";
 import type { Panel } from "../panel";
 import { Connection, isConnection } from "./Connection";
+import { Group, Pairs, Row, RowSwitch } from "./rows";
 import { Presentation } from "@squonkstack/ui/presentation";
 import { RadioGroup } from "@squonkstack/ui/radio";
 import { Select } from "@squonkstack/ui/select";
@@ -184,19 +184,6 @@ const Indented = ({ children }: { children: ReactNode }) => (
   <VStack gap="none" style={{ paddingInlineStart: "var(--squonk-spacing-md)" }}>
     {children}
   </VStack>
-);
-const Facts = ({ children }: { children: ReactNode }) => (
-  <Grid as="dl" columns="max-content 1fr" gap="xs">
-    {children}
-  </Grid>
-);
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <>
-    <Text as="dt" tone="secondary">
-      {name}
-    </Text>
-    <Text as="dd">{children}</Text>
-  </>
 );
 const Loading = ({ children = "Loading…" }: { children?: ReactNode }) => (
   <HStack gap="xs" align="center">
@@ -601,6 +588,9 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   };
   const writeHere = (n: string) => void act("use_context", { name: n, mode: "add", write_here: true }, `New items go to '${n}' unless another fits better.`);
 
+  const pinTo = (n: string, on: boolean) =>
+    void act("link_folder", on ? { name: n } : { name: n, off: true }, on ? `New chats in this folder start with '${n}'.` : `New chats in this folder no longer start with '${n}'.`);
+
   /** A context's pin: whether new chats started in this chat's folder (or below it) start with it. */
   const pin = (n: string) => {
     const f = a?.folder;
@@ -611,7 +601,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         <Button
           variant="ghost"
           aria-pressed={pinned}
-          onClick={() => void act("link_folder", pinned ? { name: n, off: true } : { name: n }, pinned ? `New chats in this folder no longer start with '${n}'.` : `New chats in this folder start with '${n}'.`)}
+          onClick={() => pinTo(n, !pinned)}
         >
           <PinIcon /> {pinned ? "On for new chats in " : "Turn on for new chats in "}
           <Text as="span" tone="muted">
@@ -637,137 +627,145 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
     const count = (k: string, one: string, plural: string) => `${d?.items[k] ?? 0} ${(d?.items[k] ?? 0) === 1 ? one : plural}`;
     /** No one else has joined, so there is nobody to sync with. */
     const alone = d?.members === 1;
+    const waiting = d?.open_invites ?? 0;
+    const others = (d?.members ?? 1) - 1;
+    const codes = waiting ? `${waiting} join code${waiting === 1 ? "" : "s"} not used yet.` : "";
+    const folder = a?.folder;
+    const pinned = !!folder?.pinned?.includes(n);
+    const you = inTab ? a?.people.find((p) => p.you) : undefined;
+    const admins = inTab ? (a?.people ?? []).filter((p) => p.role === "admin").map((p) => p.name).slice(0, 3) : [];
     return (
-      <VStack gap="lg">
-        <VStack gap="sm">
-          <SectionTitle>This chat</SectionTitle>
-          <Split wrap>
-            <Cluster>
-              {onSwitch(n)}
-              {c && severalOn && !c.writes_here && (
-                <Button onClick={() => writeHere(n)}>
-                  <EditIcon /> Write here
-                </Button>
-              )}
-            </Cluster>
-            {c && !inTab && <OpenButton onClick={() => void show(n)} />}
-          </Split>
-          <Meta>
-            {c
-              ? severalOn
-                ? c.writes_here
-                  ? "Your agent reads this context and writes to it unless another fits better."
-                  : "Your agent reads this context and writes to it only what fits its topic."
-                : "Your agent reads and writes this context. Turning it off affects only this chat; your copy stays on this machine."
-              : "Not used in this chat. Turn it on to open, share or change it."}
-          </Meta>
-          {pin(n)}
-        </VStack>
-        <VStack gap="sm">
-          <SectionTitle>Sharing</SectionTitle>
+      <VStack gap="lg" style={{ maxWidth: "46rem" }}>
+        <Group title="This chat">
+          <Row
+            name="Use in this chat"
+            help={c ? "Your agent reads it and writes to it. Other chats aren’t affected." : "Turn it on to open, share or change it."}
+            control={
+              <>
+                {c && !inTab && <OpenButton onClick={() => void show(n)} />}
+                <RowSwitch label={`Use ${n} in this chat`} on={!!c} onChange={() => toggle(n)} />
+              </>
+            }
+          />
+          {c && severalOn && (
+            <Row
+              name="New items go here"
+              help={c.writes_here ? "Unless another context fits better." : "Now only what fits its topic does."}
+              {...(c.writes_here ? { value: "Yes" } : { control: <Button onClick={() => writeHere(n)}>Write here</Button> })}
+            />
+          )}
+          {folder && (
+            <Row
+              name="Start new chats with it"
+              help={`In ${tail(folder.folder, 32)}`}
+              control={<RowSwitch label={`Start new chats in this folder with ${n}`} on={pinned} onChange={() => pinTo(n, !pinned)} />}
+            />
+          )}
+        </Group>
+        <Group title="Sharing">
           {sharing === undefined ? (
-            <Loading />
+            <Row name="Sync with members" control={<Spinner />} />
           ) : (
-            <Text>
-              <Text as="span" tone={sharing ? "success" : "warning"} aria-hidden="true">
-                ●{" "}
-              </Text>
-              {!sharing ? "Offline" : alone ? "Only you so far" : "Syncing"}
-              {d && (
-                <Text as="span" tone="secondary">
-                  {!sharing && alone ? " · only you so far" : ""}
-                  {!alone ? ` · ${d.members} members · ${d.online} of the others online now` : ""}
-                  {d.open_invites ? ` · ${d.open_invites} join code${d.open_invites === 1 ? "" : "s"} not used yet` : ""}
-                </Text>
-              )}
-            </Text>
+            <Row
+              name="Sync with members"
+              tone={sharing && relays === 0 ? "warning" : undefined}
+              help={
+                !sharing
+                  ? "Offline. What you write is sent when you turn this on."
+                  : relays === 0
+                    ? "On, but this machine can’t reach the relays, so nothing syncs."
+                    : alone
+                      ? "On. Nobody else has joined yet."
+                      : `On. ${d ? `${d.online} of ${others} other${others === 1 ? "" : "s"} online.` : ""}`
+              }
+              {...(c
+                ? { control: <RowSwitch label={`Sync ${n} with its members`} on={sharing} onChange={(on) => void act("sharing", { action: on ? "on" : "off", context: n }, on ? `'${n}' is back online.` : `'${n}' is offline.`)} /> }
+                : { value: sharing ? "On" : "Off" })}
+            />
           )}
-          <Meta>
-            {sharing === false
-              ? "Your copy keeps working. What you write is sent when you’re back online."
-              : relays === 0
-                ? "This machine can’t reach the servers that help members find each other, so nothing syncs right now."
-                : alone
-                  ? d?.open_invites
-                    ? "Nobody has joined yet. Syncing starts when someone uses a join code you sent."
-                    : "Nobody else is in this context yet."
-                  : "Every member keeps a full copy. Changes sync directly whenever you’re both online."}
-          </Meta>
+          {!!d?.held && <Row name="Not sent yet" help="Just written. Sent in a few seconds, or when you’re back online." value={d.held} />}
           {c && (
-            <Cluster>
-              {isAdmin && (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    draft.current.invite = "";
-                    if (inTab) setInviting("contributor");
-                    else void share(n);
-                  }}
-                >
-                  <AddIcon /> Invite someone
-                </Button>
-              )}
-              {sharing !== undefined &&
-                (sharing ? (
-                  <Button onClick={() => void act("sharing", { action: "off", context: n }, `'${n}' is offline.`)}>Go offline</Button>
-                ) : (
-                  <Button onClick={() => void act("sharing", { action: "on", context: n }, `'${n}' is back online.`)}>Go online</Button>
-                ))}
-            </Cluster>
+            <Row
+              name="Invite someone"
+              help={isAdmin ? codes || "Each join code lets in one person." : `Only an admin can.${admins.length ? ` Ask ${admins.join(" or ")}.` : ""}`}
+              {...(isAdmin
+                ? {
+                    control: (
+                      <Button
+                        variant="primary"
+                        onClick={() => {
+                          draft.current.invite = "";
+                          if (inTab) setInviting("contributor");
+                          else void share(n);
+                        }}
+                      >
+                        <AddIcon /> Invite
+                      </Button>
+                    ),
+                  }
+                : {})}
+            />
           )}
-          {c && !isAdmin && <Meta>Only an admin can invite people.</Meta>}
-        </VStack>
-        {c && inTab && (
-          <VStack gap="sm" id="vine-connection">
-            <SectionTitle>Connection</SectionTitle>
-            <Connection b={b} context={n} initial={isConnection(b.data) ? b.data : undefined} />
-          </VStack>
-        )}
-        <VStack gap="sm">
-          <SectionTitle>About</SectionTitle>
-          {d ? (
-            <>
-              <Facts>
-                <Fact name="Your role">{d.role ?? "removed (you keep your copy to read)"}</Fact>
-                <Fact name="Made by">{d.yours ? "you" : (d.created_by ?? "unknown")}</Fact>
-                <Fact name="Holds">
-                  {count("Claim", "claim", "claims")} · {count("Question", "question", "questions")} · {count("Reply", "reply", "replies")}
-                </Fact>
-                {d.held > 0 && <Fact name="Not yet sent">{d.held} just written, still only on this machine</Fact>}
-              </Facts>
-              <Reveal label="Id, storage and history" hide="Hide id, storage and history">
-                <Facts>
-                  <Fact name="Changes">{d.changes} in all, withdrawn items included</Fact>
-                  <Fact name="Id">
-                    <Code>{d.id ?? "none"}</Code>
-                  </Fact>
-                  <Fact name="Stored at">
-                    <Code>{d.stored_at}</Code>
-                  </Fact>
-                </Facts>
-              </Reveal>
-            </>
-          ) : error ? (
-            <Meta>Couldn’t read its details.</Meta>
+        </Group>
+        {c && inTab && <Connection b={b} context={n} initial={isConnection(b.data) ? b.data : undefined} />}
+        <Group title="About">
+          {!d ? (
+            error ? (
+              <Row name="Couldn’t read its details" />
+            ) : (
+              <Row name="Details" control={<Spinner />} />
+            )
           ) : (
-            <Loading />
+            [
+              you && (
+                <Row
+                  key="you"
+                  name="You"
+                  help="Others compare this key with yours to know it’s you."
+                  value={
+                    <>
+                      {you.name} <Code>{you.fingerprint}</Code>
+                    </>
+                  }
+                />
+              ),
+              <Row key="role" name="Your role" value={d.role ?? "Removed: your copy is read-only"} />,
+              <Row key="by" name="Made by" value={d.yours ? "You" : (d.created_by ?? "Unknown")} />,
+              <Row key="holds" name="Contents" value={`${count("Claim", "claim", "claims")} · ${count("Question", "question", "questions")} · ${count("Reply", "reply", "replies")}`} />,
+              <Row
+                key="id"
+                name="Storage and id"
+                help="Where your copy is kept."
+                more={
+                  <Pairs
+                    of={[
+                      ["Stored at", <Code>{d.stored_at}</Code>],
+                      ["Id", <Code>{d.id ?? "none"}</Code>],
+                      ["Changes", `${d.changes}, withdrawn items included`],
+                    ]}
+                  />
+                }
+              />,
+            ]
           )}
-        </VStack>
-        <VStack gap="sm">
-          <SectionTitle>Delete</SectionTitle>
-          <Meta>Deletes this machine’s copy for good. Other members keep theirs.</Meta>
-          <Cluster>
-            <Button
-              variant="danger"
-              onClick={() => {
-                draft.current.del = "";
-                setDeleting({ name: n, error: null });
-              }}
-            >
-              Delete from this machine…
-            </Button>
-          </Cluster>
-        </VStack>
+        </Group>
+        <Group title="Delete">
+          <Row
+            name="This machine’s copy"
+            help="Gone for good. Other members keep theirs."
+            control={
+              <Button
+                variant="danger"
+                onClick={() => {
+                  draft.current.del = "";
+                  setDeleting({ name: n, error: null });
+                }}
+              >
+                Delete…
+              </Button>
+            }
+          />
+        </Group>
       </VStack>
     );
   };
@@ -1407,7 +1405,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         <Badge
           variant="dot"
           tone={a.sharing ? "success" : "warning"}
-          title={a.sharing ? `Syncing with the other members · ${a.relays_up} signalling relay${a.relays_up === 1 ? "" : "s"} reachable` : "Not syncing: what you write stays on this machine until you go online"}
+          title={a.sharing ? `Syncing with the other members · ${a.relays_up === null ? "others are at the signalling relays" : `${a.relays_up} signalling relay${a.relays_up === 1 ? "" : "s"} reachable`}` : "Not syncing: what you write stays on this machine until you go online"}
         >
           {a.sharing ? "Syncing" : "Offline"}
         </Badge>

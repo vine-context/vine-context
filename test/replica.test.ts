@@ -562,6 +562,27 @@ describe("replicated graphs", () => {
     dave.stop();
   });
 
+  it("stops waiting to tell someone they were removed when they heard it from another member", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(bob)).people.length === 3 && (carol.host as any).mesh.present().length === 2);
+    await alice.local.request("unshare");
+    await alice.local.request("remove", { name: "carol" });
+
+    // Alice doesn't get to tell carol, and carol's machine goes before it answers bob.
+    await alice.local.request("start_sharing");
+    (alice.host as any).mesh.o.farewell = () => undefined;
+    const mesh = (carol.host as any).mesh;
+    const send = mesh.send;
+    mesh.send = function (l: unknown, m: Row) {
+      if (m.t !== "pong") send.call(this, l, m);
+    };
+    await waitFor(() => carol.events.some((e) => e.event === "removed"));
+    await waitFor(settled(alice, 1));
+    expect((await status(bob)).secret.earlier_rooms).toBe(0);
+  });
+
   it("numbers a machine's changes in a new lane after it fetches the graph again", async () => {
     const alice = await member("alice", `team${++n}`);
     const { code } = await alice.local.request<{ code: string }>("share", {});
@@ -677,5 +698,39 @@ describe("replicated graphs", () => {
     await alice.restart();
     await applying.catch(() => undefined);
     await waitFor(has(alice, "Carol's claim 39"));
+  });
+
+  it("leaves two members at the relays; one who volunteers is among them, restarts included", async () => {
+    const extra: Partial<HostOptions> = { meshTiming: { beatMs: 300, helloMs: 300, calmMs: 600, settleMs: 0 } };
+    const alice = await member("alice", `team${++n}`, tempDir(), extra);
+    const others: Member[] = [];
+    for (const name of ["bob", "cat", "dan"]) others.push(await join(alice, name, {}, extra));
+    const all = [alice, ...others];
+    const status = async (m: Member) => (await m.local.request<Row>("status")).greeting as Row;
+    const listening = async () => (await Promise.all(all.map(status))).filter((g) => g.listening).length;
+    await waitFor(async () => (await listening()) === 2);
+    // Someone who left the relays volunteers: they are back, and one of the others goes.
+    const states = await Promise.all(all.map(status));
+    const p = all[states.findIndex((g) => !g.listening)]!;
+    expect((await p.local.request<Row>("activity")).relays_up).toBeNull(); // no relay needed is not no relay reachable
+    expect(await p.local.request("greeter", { on: true })).toMatchObject({ volunteer: true });
+    expect(await status(p)).toMatchObject({ listening: true, greeter: true, volunteer: true, volunteers: [p.name] });
+    await waitFor(async () => (await listening()) === 2);
+    await p.restart();
+    await waitFor(async () => (await listening()) === 2 && (await Promise.all(all.map(status))).every((g) => g.volunteers.includes(p.name) && g.greeters.includes(p.name)));
+    // An invite made by someone who isn't at the relays still works, and the newcomer is linked to everyone.
+    await alice.call("add_claim", { text: "Before eve" });
+    const eve = await join(alice, "eve", {}, extra);
+    await waitFor(async () => (await eve.local.request<Row>("status")).links.filter((l: Row) => l.state === "active").length === 4);
+    await waitFor(has(p, "Before eve"));
+    await eve.call("add_claim", { text: "From eve" });
+    for (const m of all) await waitFor(has(m, "From eve"));
+    [eve, ...all].forEach((m) => m.stop());
+  }, 60_000);
+
+  it("a browser tab can't volunteer to greet", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), { tab: true });
+    await expect(alice.local.request("greeter", { on: true })).rejects.toThrow(/browser tab/);
+    expect((await alice.local.request<Row>("status")).greeting).toMatchObject({ volunteer: false, can_volunteer: false });
   });
 });

@@ -46,7 +46,8 @@ export type Activity = {
   online: string[]
   members: number
   people: Person[]
-  relays_up: number
+  /** null: this machine has left the relays to the members greeting there */
+  relays_up: number | null
   changes: number
   recent: Change[]
   /** The context this activity is about (the one the panel shows). */
