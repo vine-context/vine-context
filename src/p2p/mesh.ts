@@ -99,6 +99,8 @@ const TELL_AGAIN_MS = 60_000;
 const HELLO_REPLY_MS = 5000;
 /** How long a proven link has to answer once it has gone silent, or its other end is said to be gone. */
 const PROBE_MS = 3000;
+/** How long a machine that was removed keeps its links for its last frame to go out. */
+const LAST_WORD_MS = 500;
 
 /** The room of an earlier secret. `quiet`: only listened in, for someone to be told they were removed; no hellos are sent there but in answer. */
 export type EarlierRoom = Link & { quiet?: boolean };
@@ -232,6 +234,8 @@ interface PeerLink {
   failed?: boolean;
   /** Being dropped (its member was removed): told of the removal, then closed. Nothing else is sent. */
   leaving?: boolean;
+  /** While leaving: they answered, so they have the removal. */
+  answered?: boolean;
   /** Set up only to tell someone they were removed: nothing they send is taken. */
   telling?: boolean;
   /** Sync frames that arrived before this side finished checking the link: handled once it has. */
@@ -476,12 +480,15 @@ export class Mesh {
     }
   }
 
-  /** Sends someone their removal and closes the link a second later. The ping's answer shows they had it: frames arrive in order. */
+  /** Sends someone their removal, and closes the link a second later, or once a slow answer is in. The ping's answer shows they had it: frames arrive in order. */
   private sayFarewell(l: PeerLink, farewell: Change[], reason: string) {
     this.sendChanges(l, farewell);
     this.send(l, { t: "ping" });
     l.leaving = true;
-    setTimeout(() => this.close(l, reason), 1000).unref();
+    setTimeout(() => {
+      if (l.answered) return this.close(l, reason);
+      setTimeout(() => this.close(l, reason), PROBE_MS).unref();
+    }, 1000).unref();
   }
 
   /** Tells every linked member that these removals have been heard by the one removed. */
@@ -500,13 +507,21 @@ export class Mesh {
     return this.o.isMember(key) || this.farewellFor(key) !== undefined;
   }
 
-  stop(): void {
+  /**
+   * Leaves the mesh. `heard` is this machine's own removal, when that is why:
+   * whoever it is linked to is told it knows, so nobody goes on waiting to
+   * tell it. The links then get a moment to carry that.
+   */
+  stop(heard?: string): void {
     if (this.stopped) return;
+    if (heard) this.shareTold([heard]);
     this.beat(true);
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
-    for (const l of [...this.links.values()]) this.close(l, "stopped");
     for (const r of this.rooms) this.leave(r);
+    const last = heard ? this.active() : [];
+    for (const l of [...this.links.values()]) if (!last.includes(l)) this.close(l, "stopped");
+    if (last.length) setTimeout(() => last.forEach((l) => this.close(l, "stopped")), LAST_WORD_MS).unref();
   }
 
   private log(m: string) {
@@ -1048,7 +1063,7 @@ export class Mesh {
   }
 
   private async handle(l: PeerLink, m: any) {
-    if (l.telling && m?.t !== "ping" && m?.t !== "pong") return;
+    if ((l.telling || this.stopped) && m?.t !== "ping" && m?.t !== "pong") return;
     switch (m?.t) {
       case "hi": {
         if (typeof m.key !== "string" || typeof m.nonce !== "string") return this.close(l, "bad hello");
@@ -1173,11 +1188,16 @@ export class Mesh {
       case "ping":
         return this.send(l, { t: "pong" });
       case "pong":
-        if (l.leaving) this.o.onTold?.(l.key!);
+        if (l.leaving) {
+          l.answered = true;
+          this.o.onTold?.(l.key!);
+        }
         return;
       case "told":
         if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
-        if (!l.leaving && Array.isArray(m.removals)) this.o.onToldBy?.(m.removals.filter((id: unknown) => typeof id === "string" && id.length <= 64).slice(0, 100));
+        // From someone just removed: only that they know it themselves.
+        if (l.leaving) return this.o.onTold?.(l.key!);
+        if (Array.isArray(m.removals)) this.o.onToldBy?.(m.removals.filter((id: unknown) => typeof id === "string" && id.length <= 64).slice(0, 100));
         return;
     }
   }

@@ -562,6 +562,27 @@ describe("replicated graphs", () => {
     dave.stop();
   });
 
+  it("stops waiting to tell someone they were removed when they heard it from another member", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(bob)).people.length === 3 && (carol.host as any).mesh.present().length === 2);
+    await alice.local.request("unshare");
+    await alice.local.request("remove", { name: "carol" });
+
+    // Alice doesn't get to tell carol, and carol's machine goes before it answers bob.
+    await alice.local.request("start_sharing");
+    (alice.host as any).mesh.o.farewell = () => undefined;
+    const mesh = (carol.host as any).mesh;
+    const send = mesh.send;
+    mesh.send = function (l: unknown, m: Row) {
+      if (m.t !== "pong") send.call(this, l, m);
+    };
+    await waitFor(() => carol.events.some((e) => e.event === "removed"));
+    await waitFor(settled(alice, 1));
+    expect((await status(bob)).secret.earlier_rooms).toBe(0);
+  });
+
   it("numbers a machine's changes in a new lane after it fetches the graph again", async () => {
     const alice = await member("alice", `team${++n}`);
     const { code } = await alice.local.request<{ code: string }>("share", {});

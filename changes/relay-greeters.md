@@ -12,3 +12,5 @@ Every member's machine used to stay connected to the public Nostr relays the who
 - **A clearer Settings tab** in the contexts panel: short rows in sections, switches where there were buttons, details closed until you ask, and the steps for adding a TURN server.
 
 Members on earlier versions still sync with this one. They stay at the relays until they update. `VINE_GREETERS=off` keeps a machine there too.
+
+Also fixed: after someone was removed, an admin's machine could stay listening in the group's earlier room for up to 30 days, though the person removed had already heard.

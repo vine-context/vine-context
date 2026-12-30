@@ -528,7 +528,7 @@ export class Host {
       if (c.kind === "remove_member" && typeof c.body.key === "string") {
         if (c.body.key === this.me) {
           this.say("this machine was removed from the graph");
-          this.mesh?.stop();
+          this.mesh?.stop(c.id);
           this.mesh = undefined;
           this.desk?.stop();
           this.desk = undefined;
@@ -1123,7 +1123,13 @@ export class Host {
       onTold: (key) => this.heard(key),
       told: () => this.told().map((t) => t.removal),
       // In its turn: the removal it is about may still be going in.
-      onToldBy: (removals) => void this.serial(async () => removals.forEach((id) => this.noteTold(id))),
+      onToldBy: (removals) =>
+        void this.serial(async () => {
+          // Passed on, as an admin who waits may be linked to this machine and not to the one who said so.
+          const news = removals.filter((id) => !this.told().some((t) => t.removal === id));
+          if (news.length) this.mesh?.shareTold(news);
+          news.forEach((id) => this.noteTold(id));
+        }),
       onSecretOk: (commit, from) => void (commit === this.members.rekey?.commit && this.noteMoved(from)),
       onLinked: (key, current) => void (current && this.noteMoved(key)),
       onHolds: (key) => this.noteMoved(key),

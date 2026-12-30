@@ -330,8 +330,10 @@ Considered and not chosen:
   They prove their key as a member does, are sent the removal and the changes
   that show its author was an admin, and the link is closed: nothing else
   that happened since is sent, and nothing they send is taken. A removal
-  counts as heard when their machine answers a ping sent after it. The others
-  are then told, over their links, so that they stop waiting too. They must
+  counts as heard when their machine answers a ping sent after it, or says so
+  itself: it does if another member's changes tell it first, as it leaves. The
+  others are then told, over their links and on from member to member, so
+  that they stop waiting too. They must
   meet the machine of an admin their own copy knows.
 - **Two admins removing people while apart** each make a secret without
   knowing of the other's removal, so the later `rekey` names someone who has
