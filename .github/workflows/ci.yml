@@ -16,7 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # In the merge queue the Mac check runs on an Intel Mac. GitHub is often
+    # short of Apple silicon ones, and the queue drops a pull request whose
+    # check finds no machine. Apple silicon is checked before that, on the pull
+    # request, and after it, on main. The check keeps its name, which main's
+    # ruleset requires.
+    runs-on: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
